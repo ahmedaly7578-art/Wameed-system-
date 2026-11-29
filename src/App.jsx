@@ -2027,13 +2027,16 @@ function FollowUp({clients,users,followups,setFollowups,addNotif,currentUser}){
     </div>
   );
 }
+function wmCompressImg(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file);const im=new Image();im.onload=()=>{const M=1100;let w=im.naturalWidth,h=im.naturalHeight;const k=Math.min(1,M/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",0.72));};im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("img"));};im.src=url;});}
 function ClientFU({client,users,followups,setFollowups,addNotif,currentUser,onBack}){
   const [addOpen,setAddOpen]=useState(false);const [text,setText]=useState("");const [images,setImages]=useState([]);const [err,setErr]=useState("");const fileRef=useRef();
   const mb=users.find(u=>u.id===client.mb);const sm=users.find(u=>u.id===client.sm);const am=users.find(u=>u.id===client.am);
   const now=new Date();const year=now.getFullYear(),month=now.getMonth();const daysInMonth=new Date(year,month+1,0).getDate();
   const days=Array.from({length:daysInMonth},(_,i)=>{const d=new Date(year,month,i+1);const ds=d.toISOString().split("T")[0];const fus=followups.filter(f=>f.clientId===client.id&&f.date===ds);return{day:i+1,date:ds,fus};});
   const clientFUs=followups.filter(f=>f.clientId===client.id).sort((a,b)=>b.date.localeCompare(a.date));
-  const handleImgs=(e)=>{Array.from(e.target.files).forEach(file=>{const r=new FileReader();r.onload=ev=>setImages(prev=>[...prev,{name:file.name,data:ev.target.result}]);r.readAsDataURL(file);});};
+  const addImgFiles=(files)=>{files.filter(f=>f&&f.type&&f.type.startsWith("image/")).forEach(async(file,n)=>{try{const data=await wmCompressImg(file);setImages(prev=>prev.length>=8?prev:[...prev,{name:(file.name&&file.name!=="image.png"?file.name:"screenshot-"+Date.now()+"-"+n+".jpg"),data}]);}catch(e){setErr("تعذر قراءة الصورة");}});};
+  const handleImgs=(e)=>{addImgFiles(Array.from(e.target.files));e.target.value="";};
+  useEffect(()=>{if(!addOpen)return;const h=(e)=>{const it=Array.from(e.clipboardData?.items||[]).filter(i=>i.kind==="file"&&i.type.startsWith("image/")).map(i=>i.getAsFile());if(it.length){e.preventDefault();addImgFiles(it);}};document.addEventListener("paste",h);return()=>document.removeEventListener("paste",h);},[addOpen]);
   const submit=()=>{
     if(!text.trim()&&images.length===0){setErr("أكتب ملاحظة أو أضف صورة");return;}
     const nf={id:Date.now(),clientId:client.id,userId:currentUser.id,date:todayStr(),text:text.trim(),images,createdAt:new Date().toISOString()};
@@ -2059,7 +2062,7 @@ function ClientFU({client,users,followups,setFollowups,addNotif,currentUser,onBa
         <div style={{marginBottom:12,padding:"8px 12px",background:"rgba(255,255,255,0.03)",borderRadius:10,display:"flex",alignItems:"center",gap:8}}><Av text={currentUser.avatar} img={currentUser.avatarUrl} color={RC[currentUser.role]} size={28}/><div><div style={{color:C.text,fontSize:12,fontWeight:600}}>{currentUser.name}</div><div style={{color:C.textM,fontSize:10}}>{todayStr()}</div></div></div>
         <div style={{marginBottom:14}}><label style={{display:"block",fontSize:12,fontWeight:600,color:C.textS,marginBottom:6}}>الملاحظة</label><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="اكتب تحديث اليوم..." style={{width:"100%",padding:"12px 14px",background:"rgba(255,255,255,0.04)",border:`1px solid ${C.border}`,borderRadius:10,color:C.text,fontSize:13,outline:"none",fontFamily:"Cairo",boxSizing:"border-box",resize:"vertical",minHeight:90,direction:"rtl"}}/></div>
         <div style={{marginBottom:14}}><label style={{display:"block",fontSize:12,fontWeight:600,color:C.textS,marginBottom:6}}>صور (اختياري)</label>
-          <div onClick={()=>fileRef.current?.click()} style={{border:`2px dashed ${C.border}`,borderRadius:12,padding:"16px",textAlign:"center",cursor:"pointer"}}><div style={{fontSize:20,marginBottom:4}}>📎</div><div style={{color:C.textS,fontSize:12}}>اضغط لإضافة صور</div></div>
+          <div onClick={()=>fileRef.current?.click()} style={{border:`2px dashed ${C.border}`,borderRadius:12,padding:"16px",textAlign:"center",cursor:"pointer"}}><div style={{fontSize:20,marginBottom:4}}>📎</div><div style={{color:C.textS,fontSize:12}}>اضغط لإضافة صور أو الصق صورة (Ctrl+V)</div></div>
           <input ref={fileRef} type="file" accept="image/*" multiple onChange={handleImgs} style={{display:"none"}}/>
           {images.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:10}}>{images.map((img,i)=><div key={i} style={{position:"relative"}}><img src={img.data} style={{width:70,height:70,objectFit:"cover",borderRadius:8,border:`1px solid ${C.border}`}} alt=""/><button onClick={()=>setImages(p=>p.filter((_,j)=>j!==i))} style={{position:"absolute",top:-5,right:-5,background:C.red,border:"none",borderRadius:"50%",width:16,height:16,color:"white",fontSize:9,cursor:"pointer"}}>✕</button></div>)}</div>}
         </div>
@@ -2086,7 +2089,7 @@ function ClientFU({client,users,followups,setFollowups,addNotif,currentUser,onBa
               <Card key={fu.id} s={{marginBottom:10}}>
                 <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}><Av text={poster?.avatar||"؟"} img={poster?.avatarUrl} color={RC[poster?.role]||C.purple} size={30}/><div style={{flex:1}}><div style={{color:C.text,fontSize:12,fontWeight:600}}>{poster?.name}</div><div style={{color:C.textM,fontSize:10}}>{fmtDate(fu.date)}</div></div><Bdg label={RL[poster?.role]||"فريق"} color={RC[poster?.role]||C.purple}/></div>
                 {fu.text&&<div style={{color:C.textS,fontSize:12,lineHeight:1.6,marginBottom:fu.images?.length>0?10:0}}>{fu.text}</div>}
-                {fu.images?.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:6}}>{fu.images.map((img,i)=><img key={i} src={img.data} style={{width:80,height:80,objectFit:"cover",borderRadius:8,border:`1px solid ${C.border}`,cursor:"pointer"}} onClick={()=>window.open(img.data,"_blank")} alt=""/>)}</div>}
+                {fu.images?.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:6}}>{fu.images.filter(i=>i&&i.data).map((img,i)=><img key={i} src={img.data} style={{width:80,height:80,objectFit:"cover",borderRadius:8,border:`1px solid ${C.border}`,cursor:"pointer"}} onClick={()=>window.open(img.data,"_blank")} alt=""/>)}</div>}
               </Card>);
             })}
           </div>
@@ -2731,7 +2734,7 @@ function wrBuildHTML(rep){
   const campTbl=Object.entries(cur).map(([c,rows])=>`<h3>الحملات (${wrEsc(c)})</h3><table><tr><th>الحملة</th><th>المنصة</th><th>الحالة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>المبيعات</th><th>القيمة</th><th>ROAS</th></tr>${rows.map(r=>`<tr><td>${wrEsc(r.name||r.campaign_id)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.status||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td><td>${r.spend>0?wrN(r.revenue/r.spend,2):"—"}</td></tr>`).join("")}</table>`).join("");
   const dayTbl=daily.length?`<h3>التفصيل اليومي</h3><table><tr><th>اليوم</th><th>المنصة</th><th>العملة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>المبيعات</th><th>القيمة</th></tr>${daily.map(r=>`<tr><td>${wrDate(r.date)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.currency||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td></tr>`).join("")}</table>`:"";
   const fu=(d.follow_ups||[]),nt=(d.notes||[]),tk=(d.tasks||[]);
-  const work=(fu.length||nt.length||tk.length)?`<h3>ما تم للعميل هذا الأسبوع</h3><ul>${fu.map(f=>`<li><b>متابعة ${wrDate(f.date)}</b>${f.by?" ("+wrEsc(f.by)+")":""}: ${wrEsc(f.text)}</li>`).join("")}${nt.map(f=>`<li><b>ملاحظة ${wrDate(f.date)}</b>${f.by?" ("+wrEsc(f.by)+")":""}: ${wrEsc((f.title?f.title+" - ":"")+(f.content||""))}</li>`).join("")}${tk.map(f=>`<li><b>مهمة</b>: ${wrEsc(f.title)} (${wrEsc(f.status||"")}${f.to?" - "+wrEsc(f.to):""})</li>`).join("")}</ul>`:`<h3>ما تم للعميل هذا الأسبوع</h3><p class="mut">لا توجد متابعات أو ملاحظات مسجلة لهذا الأسبوع.</p>`;
+  const work=(fu.length||nt.length||tk.length)?`<h3>ما تم للعميل هذا الأسبوع</h3><ul>${fu.map(f=>`<li><b>متابعة ${wrDate(f.date)}</b>${f.by?" ("+wrEsc(f.by)+")":""}: ${wrEsc(f.text)}${(f.images||[]).length?'<div class="imgs">'+f.images.filter(x=>/^data:image\//.test(x)).map(x=>'<img src="'+x+'" alt="">').join("")+'</div>':""}</li>`).join("")}${nt.map(f=>`<li><b>ملاحظة ${wrDate(f.date)}</b>${f.by?" ("+wrEsc(f.by)+")":""}: ${wrEsc((f.title?f.title+" - ":"")+(f.content||""))}</li>`).join("")}${tk.map(f=>`<li><b>مهمة</b>: ${wrEsc(f.title)} (${wrEsc(f.status||"")}${f.to?" - "+wrEsc(f.to):""})</li>`).join("")}</ul>`:`<h3>ما تم للعميل هذا الأسبوع</h3><p class="mut">لا توجد متابعات أو ملاحظات مسجلة لهذا الأسبوع.</p>`;
   const none=camps.length?"":`<h3>أرقام الحملات</h3><p class="mut">${(d.accounts||[]).length?"لا توجد أرقام حملات لهذا الأسبوع على الحسابات المربوطة.":"لا يوجد حساب إعلاني مربوط بهذا العميل بعد."}</p>`;
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير أسبوعي - ${wrEsc(rep.client_name)}</title><style>
 *{box-sizing:border-box}body{margin:0;font-family:Cairo,Tahoma,Arial,sans-serif;background:#F3F4F6;color:#111827}
@@ -2740,7 +2743,7 @@ function wrBuildHTML(rep){
 .bd{padding:24px 32px}h3{margin:22px 0 10px;font-size:16px;border-right:4px solid ${ac};padding-right:10px}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.k{border:1px solid #E5E7EB;border-radius:10px;padding:10px;text-align:center}.kl{font-size:11px;color:#6B7280}.kv{font-size:17px;font-weight:800;margin-top:4px;direction:ltr}
 table{width:100%;border-collapse:collapse;font-size:12px}th{background:${ac}33;text-align:right;padding:7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{padding:7px;border-bottom:1px solid #E5E7EB}
-ul{padding-right:18px;line-height:1.9;font-size:13px}.mut{color:#6B7280;font-size:13px}.ft{background:${bg};color:${fg};padding:12px 32px;font-size:11px;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ul{padding-right:18px;line-height:1.9;font-size:13px}.imgs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}.imgs img{max-width:300px;max-height:220px;border:1px solid #E5E7EB;border-radius:6px;break-inside:avoid}.mut{color:#6B7280;font-size:13px}.ft{background:${bg};color:${fg};padding:12px 32px;font-size:11px;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{body{background:#fff}.page{max-width:none}}</style></head><body><div class="page"><div class="hd"><div><h1>${wrEsc(rep.client_name)}</h1><div class="s">التقرير الأسبوعي · ${wrDate(rep.week_start)} إلى ${wrDate(rep.week_end)}</div></div>${B&&B.logo?`<img src="${B.logo}" alt="">`:`<div class="s">${B?B.en:""}</div>`}</div><div class="bd">${kpis}${none}${campTbl}${dayTbl}${work}</div><div class="ft">${B?wrEsc(B.name)+" · "+B.en:"تقرير داخلي"} · أُنشئ تلقائياً ${wrDate(rep.generated_at)}</div></div></body></html>`;
 }
 function WeeklyReports({currentUser}){
@@ -4265,7 +4268,7 @@ export default function App(){
         setUsersRaw(merged); ls.set("w_users",merged);
       }
       if(dC?.length) { const v=dC.map(c=>({...c,mb:c.mb_id,sm:c.sm_id,am:c.am_id,pkg:c.pkg_amount,start:c.start_date,end:c.end_date,spend:c.total_spend})); setClientsRaw(v); ls.set("w_clients",v); }
-      if(dF?.length) { const v=dF.map(f=>({...f,clientId:f.client_id,userId:f.user_id,images:f.images||[]})); setFollowupsRaw(v); ls.set("w_followups",v); }
+      if(dF?.length) { const v=dF.map(f=>({...f,clientId:f.client_id,userId:f.user_id,images:(f.images||[]).map(x=>String(x).startsWith("data:image/")?{name:"صورة",data:x}:{name:String(x)})})); setFollowupsRaw(v); ls.set("w_followups",v); }
       if(dCa?.length) { const v=dCa.map(c=>({...c,clientId:c.client_id,week:c.week_start,purchaseValue:c.purchase_value})); setCampaignsRaw(v); ls.set("w_campaigns",v); }
       if(dT?.length) { const v=dT.map(t=>({...t,assignedTo:t.assigned_to,clientId:t.client_id,due:t.due_date})); setTasksRaw(v); ls.set("w_tasks",v); }
       if(dS?.length) { const v=dS.map(s=>({...s,clientId:s.client_id,score:s.score_overall,roas:s.score_roas,speed:s.score_speed,reports:s.score_reports})); setSatisfactionRaw(v); ls.set("w_satisfaction",v); }
@@ -4435,7 +4438,7 @@ export default function App(){
         const next = typeof fn === "function" ? fn(prev) : fn;
         if (next.length > prev.length) {
           const f = next[next.length-1];
-          save("follow_ups", {client_id:f.clientId, user_id:f.userId, date:f.date, text:f.text, images:f.images?.map(i=>i.name)||[]});
+          save("follow_ups", {client_id:f.clientId, user_id:f.userId, date:f.date, text:f.text, images:f.images?.map(i=>(i.data&&String(i.data).startsWith("data:image/"))?i.data:i.name)||[]});
         }
         setFollowups(next);
       }}
