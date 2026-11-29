@@ -2528,7 +2528,7 @@ function MediaRenewals({tasks,setTasks,tabInfo,onRollover,rollingOver,clients,us
 const MR_API="https://jokdohhukkbrergfauwc.supabase.co/functions/v1/media-renewals-crm";
 const MR_STATUSES=[{k:"مجدد",c:"#34D399"},{k:"جدد",c:"#60A5FA"},{k:"فقد",c:"#F87171"},{k:"هولد",c:"#F59E0B"},{k:"",l:"بدون حالة",c:"#94A3B8"}];
 let MR_AS="";
-const mrCall=async(body0)=>{const body=MR_AS?{...body0,as_user:MR_AS}:body0;const r=await wmAuthFetch(MR_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||("http "+r.status));return j;};
+const mrCall=async(body0)=>{const body=MR_AS?{...body0,as_name:MR_AS}:body0;const r=await wmAuthFetch(MR_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||("http "+r.status));return j;};
 const mrMonthLabel=m=>{const [y,mm]=m.split("-");return `${parseInt(mm)}/${y}`;};
 const mrDays=(r)=>{if(!r.end_date)return null;const e=new Date(r.end_date+"T00:00:00");const t=new Date();t.setHours(0,0,0,0);return Math.round((e-t)/86400000);};
 const mrParseDate=s=>{s=(s||"").trim();let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;m=s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);if(m)return `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return s;return null;};
@@ -2546,6 +2546,7 @@ function MediaRenewalsCRM({users,currentUser}){
   const [addM,setAddM]=useState(null);
   const [toast,setToast]=useState("");
   const [asUser,setAsUser]=useState("");
+  const [allBuyers,setAllBuyers]=useState([]);
   const fileRef=useRef(null);
   const flash=t=>{setToast(t);setTimeout(()=>setToast(""),2500);};
   const load=async(m)=>{
@@ -2575,12 +2576,13 @@ function MediaRenewalsCRM({users,currentUser}){
     try{const j=await mrCall({action:"add_month",month:addM.month,copy_from:addM.copy&&month?month:undefined});setAddM(null);await load(addM.month);flash(j.copied?`✅ شهر جديد + ${j.copied} عميل منقولين`:"✅ شهر جديد");}catch(e){flash("❌ "+(e.message||e));}
   };
 
+  useEffect(()=>{if(admin&&!asUser){const m={};rows.forEach(r=>{const n=(r.media_buyer||"").trim();if(n)m[n]=(m[n]||0)+1;});setAllBuyers(Object.entries(m).map(([name,n])=>({name,n})).sort((a,b)=>b.n-a.n));}},[rows,admin,asUser]);
   const buyerNames=useMemo(()=>{const s=new Set(rows.map(r=>(r.media_buyer||"").trim()).filter(Boolean));(users||[]).filter(u=>u.role==="media_buyer").forEach(u=>s.add(u.name));return [...s];},[rows,users]);
   const stats=useMemo(()=>{
-    const total=rows.length;const by={};MR_STATUSES.forEach(s=>by[s.k]=0);rows.forEach(r=>{const k=by[r.status]===undefined?"":r.status;by[k]++;});
-    const bm={};rows.forEach(r=>{const n=(r.media_buyer||"").trim()||"بدون ميديا";if(!bm[n])bm[n]={name:n,clients:0,by:{}};bm[n].clients++;const k=MR_STATUSES.some(s=>s.k===r.status)?r.status:"";bm[n].by[k]=(bm[n].by[k]||0)+1;});
+    const total=rows.length;const meet=rows.filter(r=>r.meeting_done).length;const by={};MR_STATUSES.forEach(s=>by[s.k]=0);rows.forEach(r=>{const k=by[r.status]===undefined?"":r.status;by[k]++;});
+    const bm={};rows.forEach(r=>{const n=(r.media_buyer||"").trim()||"بدون ميديا";if(!bm[n])bm[n]={name:n,clients:0,meet:0,by:{}};bm[n].clients++;if(r.meeting_done)bm[n].meet++;const k=MR_STATUSES.some(s=>s.k===r.status)?r.status:"";bm[n].by[k]=(bm[n].by[k]||0)+1;});
     const buyers=Object.values(bm).sort((a,b)=>b.clients-a.clients);
-    return {total,by,buyers};
+    return {total,by,buyers,meet};
   },[rows]);
   const shown=rows.filter(r=>(!buyerF||((r.media_buyer||"").trim()||"بدون ميديا")===buyerF)&&(!q||(r.project_name||"").toLowerCase().includes(q.toLowerCase())));
   const pct=(n,t)=>t?Math.round(n/t*100):0;
@@ -2616,7 +2618,7 @@ function MediaRenewalsCRM({users,currentUser}){
   return(
     <div>
       <TB title="تجديدات الميديا 🔁" sub={month?`شهر ${mrMonthLabel(month)} · ${stats.total} عميل`:"لسه مفيش شهور"}>
-        {currentUser.role==="admin"&&<select value={asUser} onChange={e=>{MR_AS=e.target.value;setAsUser(e.target.value);setBuyerF("");load();}} style={{padding:"10px 12px",borderRadius:10,background:C.bgCard,border:`1px solid ${C.border}`,color:C.textS,fontFamily:"Cairo",fontSize:13}}><option value="">👁 عرض كـ: أنا (المدير)</option>{(users||[]).filter(u=>u.role==="media_buyer").map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>}
+        {currentUser.role==="admin"&&<select value={asUser} onChange={e=>{MR_AS=e.target.value;setAsUser(e.target.value);setBuyerF("");load();}} style={{padding:"10px 12px",borderRadius:10,background:C.bgCard,border:`1px solid ${C.border}`,color:C.textS,fontFamily:"Cairo",fontSize:13}}><option value="">👁 عرض كـ: أنا (المدير)</option>{allBuyers.map(n=><option key={n.name} value={n.name}>{n.name} ({n.n})</option>)}</select>}
         {admin&&<><Btn onClick={()=>setAddM({month:new Date().toISOString().slice(0,7),copy:true})} style={{padding:"10px 16px"}}>+ إضافة شهر</Btn>
         <button onClick={addRow} disabled={!month} style={{padding:"10px 16px",borderRadius:10,background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,color:C.textS,fontSize:13,fontFamily:"Cairo",cursor:"pointer"}}>+ عميل</button></>}
         <button onClick={exportCSV} disabled={!rows.length} style={{padding:"10px 14px",borderRadius:10,background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,color:C.textS,fontSize:13,fontFamily:"Cairo",cursor:"pointer"}}>⬇️ تصدير للشيت</button>
@@ -2636,6 +2638,7 @@ function MediaRenewalsCRM({users,currentUser}){
           <div style={{flex:"1 1 640px",minWidth:0}}>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:12,marginBottom:16}}>
               <Card s={{padding:"14px 16px"}}><div style={{color:C.textS,fontSize:11}}>إجمالي العملاء</div><div style={{color:C.text,fontSize:26,fontWeight:800}}>{stats.total}</div><div style={{color:C.textM,fontSize:11}}>تجديد {renewPct(stats.by,stats.total)}%</div></Card>
+              <Card s={{padding:"14px 16px",borderColor:"#A78BFA55"}}><div style={{color:"#A78BFA",fontSize:11,fontWeight:700}}>📅 اجتماعات تمت</div><div style={{color:C.text,fontSize:26,fontWeight:800}}>{stats.meet}<span style={{color:C.textS,fontSize:15}}>/{stats.total}</span></div><div style={{color:C.textS,fontSize:12}}>{pct(stats.meet,stats.total)}%</div></Card>
               {MR_STATUSES.map(s=><Card key={s.k||"none"} s={{padding:"14px 16px",borderColor:s.c+"55"}}><div style={{color:s.c,fontSize:11,fontWeight:700}}>{s.l||s.k}</div><div style={{color:C.text,fontSize:26,fontWeight:800}}>{stats.by[s.k]||0}</div><div style={{color:C.textS,fontSize:12}}>{pct(stats.by[s.k]||0,stats.total)}%</div></Card>)}
             </div>
             <div style={{display:"flex",gap:10,marginBottom:12,alignItems:"center"}}>
@@ -2674,6 +2677,7 @@ function MediaRenewalsCRM({users,currentUser}){
             <Card s={{marginBottom:12,background:"linear-gradient(135deg,rgba(232,121,160,0.18),rgba(123,111,224,0.18))",borderColor:"rgba(232,121,160,0.35)"}}>
               <div style={{color:C.textS,fontSize:11,marginBottom:4}}>{admin?"👑 Ahmed Ali (المدير) · الإجمالي":"👤 عملائي · عرض فقط"}</div>
               <div style={{display:"flex",alignItems:"baseline",gap:8}}><span style={{color:C.text,fontSize:34,fontWeight:800}}>{stats.total}</span><span style={{color:C.textS,fontSize:13}}>عميل</span></div>
+              <div style={{color:"#A78BFA",fontSize:12,fontWeight:700,marginTop:6}}>📅 اجتماعات تمت {stats.meet}/{stats.total}</div>
               <div style={{display:"flex",height:8,borderRadius:6,overflow:"hidden",margin:"10px 0 8px",background:"rgba(255,255,255,0.08)"}}>{MR_STATUSES.map(s=><div key={s.k||"n"} style={{width:pct(stats.by[s.k]||0,stats.total)+"%",background:s.c}}/>)}</div>
               <div style={{display:"flex",flexWrap:"wrap",gap:"4px 12px",fontSize:11}}>{MR_STATUSES.map(s=><span key={s.k||"n"} style={{color:s.c}}>{s.l||s.k} {stats.by[s.k]||0} ({pct(stats.by[s.k]||0,stats.total)}%)</span>)}</div>
             </Card>
@@ -2685,6 +2689,7 @@ function MediaRenewalsCRM({users,currentUser}){
                   <div style={{textAlign:"left"}}><span style={{color:C.text,fontSize:20,fontWeight:800}}>{b.clients}</span><span style={{color:C.textS,fontSize:11}}> عميل</span></div>
                 </div>
                 <div style={{display:"flex",height:6,borderRadius:5,overflow:"hidden",background:"rgba(255,255,255,0.08)",marginBottom:6}}>{MR_STATUSES.map(s=><div key={s.k||"n"} style={{width:pct(b.by[s.k]||0,b.clients)+"%",background:s.c}}/>)}</div>
+                <div style={{color:"#A78BFA",fontSize:11,fontWeight:700,marginBottom:5}}>📅 اجتماعات تمت {b.meet}/{b.clients}</div>
                 <div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:C.textS}}>
                   <span><span style={{color:"#34D399"}}>مجدد {b.by["مجدد"]||0}</span> · <span style={{color:"#60A5FA"}}>جدد {b.by["جدد"]||0}</span> · <span style={{color:"#F87171"}}>فقد {b.by["فقد"]||0}</span></span>
                   <span style={{color:C.text,fontWeight:700}}>{renewPct(b.by,b.clients)}%</span>
