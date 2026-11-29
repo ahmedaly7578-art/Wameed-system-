@@ -2524,6 +2524,184 @@ function MediaRenewals({tasks,setTasks,tabInfo,onRollover,rollingOver,clients,us
   );
 }
 
+// ═══ MEDIA RENEWALS CRM (month tabs, system is master) ════════════════════════
+const MR_API="https://jokdohhukkbrergfauwc.supabase.co/functions/v1/media-renewals-crm";
+const MR_STATUSES=[{k:"مجدد",c:"#34D399"},{k:"جدد",c:"#60A5FA"},{k:"فقد",c:"#F87171"},{k:"هولد",c:"#F59E0B"},{k:"",l:"بدون حالة",c:"#94A3B8"}];
+const mrCall=async(body)=>{const r=await wmAuthFetch(MR_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||("http "+r.status));return j;};
+const mrMonthLabel=m=>{const [y,mm]=m.split("-");return `${parseInt(mm)}/${y}`;};
+const mrDays=(r)=>{if(!r.end_date)return null;const e=new Date(r.end_date+"T00:00:00");const t=new Date();t.setHours(0,0,0,0);return Math.round((e-t)/86400000);};
+const mrParseDate=s=>{s=(s||"").trim();let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;m=s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);if(m)return `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return s;return null;};
+const mrParseCSV=t=>{const rows=[];let row=[],f="",q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++;}else q=false;}else f+=c;}else if(c==='"')q=true;else if(c===","){row.push(f);f="";}else if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;row.push(f);rows.push(row);row=[];f="";}else f+=c;}if(f!==""||row.length){row.push(f);rows.push(row);}return rows;};
+
+function MediaRenewalsCRM({users,currentUser}){
+  const [months,setMonths]=useState([]);
+  const [month,setMonth]=useState(null);
+  const [rows,setRows]=useState([]);
+  const [admin,setAdmin]=useState(false);
+  const [loading,setLoading]=useState(true);
+  const [err,setErr]=useState("");
+  const [buyerF,setBuyerF]=useState("");
+  const [q,setQ]=useState("");
+  const [addM,setAddM]=useState(null);
+  const [toast,setToast]=useState("");
+  const fileRef=useRef(null);
+  const flash=t=>{setToast(t);setTimeout(()=>setToast(""),2500);};
+  const load=async(m)=>{
+    setLoading(true);setErr("");
+    try{
+      const j=await mrCall({action:"list",month:m||month||undefined});
+      let ms=j.months||[];let cur=m||month;
+      if(!cur||!ms.includes(cur)){cur=ms.length?ms[ms.length-1]:null;if(cur&&cur!==(m||month)){const j2=await mrCall({action:"list",month:cur});setMonths(ms);setMonth(cur);setRows(j2.rows||[]);setAdmin(j2.admin);setLoading(false);return;}}
+      setMonths(ms);setMonth(cur);setRows(j.rows||[]);setAdmin(j.admin);
+    }catch(e){setErr(String(e.message||e));}
+    setLoading(false);
+  };
+  useEffect(()=>{load();},[]);
+
+  const save=async(r,patch)=>{
+    const next={...r,...patch};
+    setRows(p=>p.map(x=>x.id===r.id?next:x));
+    try{await mrCall({action:"upsert",row:next});}catch(e){flash("❌ فشل الحفظ: "+(e.message||e));load();}
+  };
+  const addRow=async()=>{
+    const name=window.prompt("اسم العميل / المشروع");if(!name||!name.trim())return;
+    try{const j=await mrCall({action:"upsert",row:{month,project_name:name.trim()}});setRows(p=>[...p,j.row]);flash("✅ اتضاف");}catch(e){flash("❌ "+(e.message||e));}
+  };
+  const del=async(r)=>{if(!window.confirm(`حذف "${r.project_name}"؟`))return;try{await mrCall({action:"delete",id:r.id});setRows(p=>p.filter(x=>x.id!==r.id));}catch(e){flash("❌ "+(e.message||e));}};
+  const submitMonth=async()=>{
+    if(!/^\d{4}-\d{2}$/.test(addM.month||""))return flash("اختار الشهر");
+    try{const j=await mrCall({action:"add_month",month:addM.month,copy_from:addM.copy&&month?month:undefined});setAddM(null);await load(addM.month);flash(j.copied?`✅ شهر جديد + ${j.copied} عميل منقولين`:"✅ شهر جديد");}catch(e){flash("❌ "+(e.message||e));}
+  };
+
+  const buyerNames=useMemo(()=>{const s=new Set(rows.map(r=>(r.media_buyer||"").trim()).filter(Boolean));(users||[]).filter(u=>u.role==="media_buyer").forEach(u=>s.add(u.name));return [...s];},[rows,users]);
+  const stats=useMemo(()=>{
+    const total=rows.length;const by={};MR_STATUSES.forEach(s=>by[s.k]=0);rows.forEach(r=>{const k=by[r.status]===undefined?"":r.status;by[k]++;});
+    const bm={};rows.forEach(r=>{const n=(r.media_buyer||"").trim()||"بدون ميديا";if(!bm[n])bm[n]={name:n,clients:0,by:{}};bm[n].clients++;const k=MR_STATUSES.some(s=>s.k===r.status)?r.status:"";bm[n].by[k]=(bm[n].by[k]||0)+1;});
+    const buyers=Object.values(bm).sort((a,b)=>b.clients-a.clients);
+    return {total,by,buyers};
+  },[rows]);
+  const shown=rows.filter(r=>(!buyerF||((r.media_buyer||"").trim()||"بدون ميديا")===buyerF)&&(!q||(r.project_name||"").toLowerCase().includes(q.toLowerCase())));
+  const pct=(n,t)=>t?Math.round(n/t*100):0;
+  const renewPct=(by,t)=>pct((by["مجدد"]||0)+(by["جدد"]||0),t);
+
+  const header=["#","Project Name","End Date","باقي كام يوم","Meeting Done","Status","Upsell","Notes","SEO","Media Buyer","Package"];
+  const exportRows=()=>rows.map((r,i)=>[i+1,r.project_name,r.end_date?`${parseInt(r.end_date.slice(8))}/${parseInt(r.end_date.slice(5,7))}/${r.end_date.slice(0,4)}`:(r.end_raw||""),(()=>{const d=mrDays(r);return d===null?"":-d;})(),r.meeting_done?"TRUE":"FALSE",r.status||"",r.upsell?"TRUE":"FALSE",r.notes||"",r.seo||"",r.media_buyer||"",r.package||""]);
+  const exportCSV=()=>{
+    const esc=v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
+    const csv="\uFEFF"+[header,...exportRows()].map(r=>r.map(esc).join(",")).join("\r\n");
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download=`media-renewals-${month}.csv`;a.click();flash("⬇️ اتصدّر — افتحه في Google Sheets (File ▸ Import)");
+  };
+  const copyTSV=async()=>{const tsv=[header,...exportRows()].map(r=>r.map(v=>String(v??"").replace(/[\t\n]/g," ")).join("\t")).join("\n");try{await navigator.clipboard.writeText(tsv);flash("📋 اتنسخ — الصقه في الشيت (Ctrl+V)");}catch(e){flash("❌ المتصفح منع النسخ");}};
+  const importCSV=async(file)=>{
+    if(!file)return;
+    const t=await file.text();const all=mrParseCSV(t.replace(/^\uFEFF/,""));
+    const hi=all.findIndex(r=>r.some(c=>/project name/i.test(c)));
+    if(hi<0)return flash("❌ مش لاقي عمود Project Name");
+    const h=all[hi].map(c=>c.trim().toLowerCase());const ix=n=>h.findIndex(c=>c===n.toLowerCase());
+    const col={p:ix("project name"),e:ix("end date"),m:ix("meeting done"),s:ix("status"),u:ix("upsell"),n:ix("notes"),seo:ix("seo"),mb:ix("media buyer"),pk:ix("package")};
+    const data=all.slice(hi+1).filter(r=>(r[col.p]||"").trim()).map(r=>({project_name:r[col.p].trim(),end_raw:col.e>=0?(r[col.e]||"").trim():"",end_date:col.e>=0?mrParseDate(r[col.e]):null,meeting_done:col.m>=0&&/true/i.test(r[col.m]),status:col.s>=0?(r[col.s]||"").trim():"",upsell:col.u>=0&&/true/i.test(r[col.u]),notes:col.n>=0?(r[col.n]||"").trim():"",seo:col.seo>=0?(r[col.seo]||"").trim():"",media_buyer:col.mb>=0?(r[col.mb]||"").trim():"",package:col.pk>=0?(r[col.pk]||"").trim():""}));
+    if(!data.length)return flash("❌ الملف فاضي");
+    const replace=rows.length>0&&window.confirm(`الشهر ${mrMonthLabel(month)} فيه ${rows.length} عميل.\nOK = استبدالهم بـ ${data.length} من الملف\nCancel = إضافة الـ ${data.length} على الموجودين`);
+    try{const j=await mrCall({action:"import",month,rows:data,replace});flash(`✅ اتستورد ${j.imported} عميل`);await load(month);}catch(e){flash("❌ "+(e.message||e));}
+  };
+
+  const cell={padding:"8px 10px",borderTop:`1px solid ${C.border}`,fontSize:12,color:C.text,verticalAlign:"middle"};
+  const inp={background:"transparent",border:`1px solid transparent`,borderRadius:6,color:C.text,fontFamily:"Cairo",fontSize:12,padding:"5px 6px",outline:"none",width:"100%"};
+  const sc=k=>(MR_STATUSES.find(s=>s.k===k)||MR_STATUSES[4]).c;
+  const BuyerSel=({r})=>admin?(<select value={r.media_buyer||""} onChange={e=>save(r,{media_buyer:e.target.value})} style={{...inp,border:`1px solid ${C.border}`,background:C.bgCard}}>
+      <option value="">—</option>{buyerNames.map(n=><option key={n} value={n}>{n}</option>)}{r.media_buyer&&!buyerNames.includes(r.media_buyer)&&<option value={r.media_buyer}>{r.media_buyer}</option>}</select>):<span>{r.media_buyer}</span>;
+
+  return(
+    <div>
+      <TB title="تجديدات الميديا 🔁" sub={month?`شهر ${mrMonthLabel(month)} · ${stats.total} عميل`:"لسه مفيش شهور"}>
+        {admin&&<><Btn onClick={()=>setAddM({month:new Date().toISOString().slice(0,7),copy:true})} style={{padding:"10px 16px"}}>+ إضافة شهر</Btn>
+        <button onClick={addRow} disabled={!month} style={{padding:"10px 16px",borderRadius:10,background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,color:C.textS,fontSize:13,fontFamily:"Cairo",cursor:"pointer"}}>+ عميل</button></>}
+        <button onClick={exportCSV} disabled={!rows.length} style={{padding:"10px 14px",borderRadius:10,background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,color:C.textS,fontSize:13,fontFamily:"Cairo",cursor:"pointer"}}>⬇️ تصدير للشيت</button>
+        <button onClick={copyTSV} disabled={!rows.length} style={{padding:"10px 14px",borderRadius:10,background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,color:C.textS,fontSize:13,fontFamily:"Cairo",cursor:"pointer"}}>📋 نسخ</button>
+        {admin&&<><button onClick={()=>fileRef.current&&fileRef.current.click()} disabled={!month} style={{padding:"10px 14px",borderRadius:10,background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,color:C.textS,fontSize:13,fontFamily:"Cairo",cursor:"pointer"}}>⬆️ استيراد من الشيت</button>
+        <input ref={fileRef} type="file" accept=".csv,text/csv" style={{display:"none"}} onChange={e=>{importCSV(e.target.files[0]);e.target.value="";}}/></>}
+      </TB>
+      <div className="wm-page" style={{padding:"0 32px"}}>
+        {toast&&<div style={{position:"fixed",top:20,left:"50%",transform:"translateX(-50%)",background:C.bgModal,border:`1px solid ${C.borderH}`,color:C.text,padding:"10px 18px",borderRadius:12,zIndex:9999,fontSize:13}}>{toast}</div>}
+        {err&&<Card s={{marginBottom:16,color:C.red,fontSize:13}}>تعذر تحميل البيانات: {err} <button onClick={()=>load()} style={{marginRight:10,color:C.text,background:"transparent",border:`1px solid ${C.border}`,borderRadius:8,padding:"4px 10px",cursor:"pointer",fontFamily:"Cairo"}}>إعادة</button></Card>}
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:18}}>
+          {months.map(m=><button key={m} onClick={()=>{setBuyerF("");load(m);}} style={{padding:"8px 16px",borderRadius:20,border:`1px solid ${m===month?C.pink:C.border}`,background:m===month?"rgba(232,121,160,0.15)":"transparent",color:m===month?C.text:C.textS,fontSize:13,fontFamily:"Cairo",fontWeight:m===month?700:400,cursor:"pointer"}}>{mrMonthLabel(m)}</button>)}
+        </div>
+        {loading&&<div style={{color:C.textS,fontSize:13,padding:20}}>...جاري التحميل</div>}
+        {!loading&&!month&&!err&&<Card s={{textAlign:"center",padding:"50px"}}><div style={{fontSize:36,marginBottom:10}}>📅</div><div style={{color:C.textS,fontSize:13}}>مفيش شهور لسه — {admin?"اضغط \"+ إضافة شهر\"":"كلم المدير"}</div></Card>}
+        {month&&<div style={{display:"flex",gap:20,alignItems:"flex-start",flexWrap:"wrap"}}>
+          <div style={{flex:"1 1 640px",minWidth:0}}>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:12,marginBottom:16}}>
+              <Card s={{padding:"14px 16px"}}><div style={{color:C.textS,fontSize:11}}>إجمالي العملاء</div><div style={{color:C.text,fontSize:26,fontWeight:800}}>{stats.total}</div><div style={{color:C.textM,fontSize:11}}>تجديد {renewPct(stats.by,stats.total)}%</div></Card>
+              {MR_STATUSES.map(s=><Card key={s.k||"none"} s={{padding:"14px 16px",borderColor:s.c+"55"}}><div style={{color:s.c,fontSize:11,fontWeight:700}}>{s.l||s.k}</div><div style={{color:C.text,fontSize:26,fontWeight:800}}>{stats.by[s.k]||0}</div><div style={{color:C.textS,fontSize:12}}>{pct(stats.by[s.k]||0,stats.total)}%</div></Card>)}
+            </div>
+            <div style={{display:"flex",gap:10,marginBottom:12,alignItems:"center"}}>
+              <input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔍 بحث باسم العميل" style={{flex:1,padding:"9px 12px",borderRadius:10,background:C.bgCard,border:`1px solid ${C.border}`,color:C.text,fontFamily:"Cairo",fontSize:13,outline:"none"}}/>
+              {buyerF&&<button onClick={()=>setBuyerF("")} style={{padding:"8px 12px",borderRadius:10,background:"rgba(232,121,160,0.15)",border:`1px solid ${C.pink}`,color:C.text,fontFamily:"Cairo",fontSize:12,cursor:"pointer"}}>👤 {buyerF} ✕</button>}
+              <span style={{color:C.textS,fontSize:12}}>{shown.length} صف</span>
+            </div>
+            <Card s={{padding:0,overflow:"auto"}}>
+              <table style={{width:"100%",borderCollapse:"collapse",minWidth:980}}>
+                <thead><tr style={{background:"rgba(255,255,255,0.03)"}}>
+                  {["#","العميل / المشروع","تاريخ الانتهاء","المدة","Meeting","الحالة","Upsell","ملاحظات","SEO","Media Buyer","Package",""].map((h,i)=><th key={i} style={{padding:"10px",textAlign:"right",color:C.textS,fontSize:11,fontWeight:700,whiteSpace:"nowrap"}}>{h}</th>)}
+                </tr></thead>
+                <tbody>
+                  {shown.map((r,i)=>{const d=mrDays(r);const st=r.status||"";const ro=!admin;return(
+                    <tr key={r.id} style={{background:st==="فقد"?"rgba(248,113,113,0.07)":st==="جدد"?"rgba(96,165,250,0.06)":"transparent"}}>
+                      <td style={{...cell,color:C.textM}}>{i+1}</td>
+                      <td style={{...cell,minWidth:190}}>{ro?r.project_name:<input defaultValue={r.project_name} onBlur={e=>{if(e.target.value!==r.project_name)save(r,{project_name:e.target.value});}} style={{...inp,fontWeight:700}}/>}</td>
+                      <td style={cell}>{ro?(r.end_date||r.end_raw||"—"):<input type="date" defaultValue={r.end_date||""} onBlur={e=>{if(e.target.value!==(r.end_date||""))save(r,{end_date:e.target.value||null});}} style={{...inp,colorScheme:"dark",width:130}}/>}</td>
+                      <td style={{...cell,whiteSpace:"nowrap",color:d===null?C.textM:d<0?C.red:d<=7?C.orange:C.textS}}>{d===null?"—":d<0?`انتهى من ${-d} يوم`:d===0?"النهاردة":`باقي ${d} يوم`}</td>
+                      <td style={{...cell,textAlign:"center"}}><input type="checkbox" checked={!!r.meeting_done} onChange={e=>save(r,{meeting_done:e.target.checked})}/></td>
+                      <td style={cell}><select value={MR_STATUSES.some(s=>s.k===st)?st:""} onChange={e=>save(r,{status:e.target.value})} style={{padding:"5px 8px",borderRadius:8,background:C.bgCard,border:`1px solid ${sc(st)}`,color:sc(st),fontFamily:"Cairo",fontSize:12,outline:"none"}}>
+                        <option value="">— الحالة —</option>{MR_STATUSES.filter(s=>s.k).map(s=><option key={s.k} value={s.k}>{s.k}</option>)}</select></td>
+                      <td style={{...cell,textAlign:"center"}}><input type="checkbox" checked={!!r.upsell} onChange={e=>save(r,{upsell:e.target.checked})}/></td>
+                      <td style={{...cell,minWidth:150}}><input defaultValue={r.notes||""} onBlur={e=>{if(e.target.value!==(r.notes||""))save(r,{notes:e.target.value});}} style={inp} placeholder="—"/></td>
+                      <td style={{...cell,minWidth:80}}>{ro?r.seo:<input defaultValue={r.seo||""} onBlur={e=>{if(e.target.value!==(r.seo||""))save(r,{seo:e.target.value});}} style={inp} placeholder="—"/>}</td>
+                      <td style={{...cell,minWidth:110}}><BuyerSel r={r}/></td>
+                      <td style={{...cell,minWidth:80}}>{ro?r.package:<input defaultValue={r.package||""} onBlur={e=>{if(e.target.value!==(r.package||""))save(r,{package:e.target.value});}} style={inp} placeholder="—"/>}</td>
+                      <td style={cell}>{admin&&<button title="حذف" onClick={()=>del(r)} style={{background:"transparent",border:"none",color:C.red,cursor:"pointer",fontSize:14}}>🗑</button>}</td>
+                    </tr>);})}
+                  {!shown.length&&<tr><td colSpan={12} style={{...cell,textAlign:"center",color:C.textS,padding:30}}>مفيش عملاء</td></tr>}
+                </tbody>
+              </table>
+            </Card>
+          </div>
+          <div style={{flex:"0 0 290px",width:290,maxWidth:"100%"}}>
+            <Card s={{marginBottom:12,background:"linear-gradient(135deg,rgba(232,121,160,0.18),rgba(123,111,224,0.18))",borderColor:"rgba(232,121,160,0.35)"}}>
+              <div style={{color:C.textS,fontSize:11,marginBottom:4}}>👑 Ahmed Ali (المدير) · الإجمالي</div>
+              <div style={{display:"flex",alignItems:"baseline",gap:8}}><span style={{color:C.text,fontSize:34,fontWeight:800}}>{stats.total}</span><span style={{color:C.textS,fontSize:13}}>عميل</span></div>
+              <div style={{display:"flex",height:8,borderRadius:6,overflow:"hidden",margin:"10px 0 8px",background:"rgba(255,255,255,0.08)"}}>{MR_STATUSES.map(s=><div key={s.k||"n"} style={{width:pct(stats.by[s.k]||0,stats.total)+"%",background:s.c}}/>)}</div>
+              <div style={{display:"flex",flexWrap:"wrap",gap:"4px 12px",fontSize:11}}>{MR_STATUSES.map(s=><span key={s.k||"n"} style={{color:s.c}}>{s.l||s.k} {stats.by[s.k]||0} ({pct(stats.by[s.k]||0,stats.total)}%)</span>)}</div>
+            </Card>
+            <div style={{color:C.textS,fontSize:12,fontWeight:700,margin:"14px 4px 8px"}}>الميديا بيرز · {stats.buyers.length}</div>
+            {stats.buyers.map(b=>{const on=buyerF===b.name;return(
+              <Card key={b.name} onClick={()=>setBuyerF(on?"":b.name)} s={{marginBottom:10,padding:"12px 14px",borderColor:on?C.pink:C.border}}>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
+                  <div style={{display:"flex",alignItems:"center",gap:8}}><div style={{width:30,height:30,borderRadius:"50%",background:C.grad,display:"flex",alignItems:"center",justifyContent:"center",color:"white",fontSize:12,fontWeight:800}}>{(b.name[0]||"?").toUpperCase()}</div><span style={{color:C.text,fontSize:13,fontWeight:700}}>{b.name}</span></div>
+                  <div style={{textAlign:"left"}}><span style={{color:C.text,fontSize:20,fontWeight:800}}>{b.clients}</span><span style={{color:C.textS,fontSize:11}}> عميل</span></div>
+                </div>
+                <div style={{display:"flex",height:6,borderRadius:5,overflow:"hidden",background:"rgba(255,255,255,0.08)",marginBottom:6}}>{MR_STATUSES.map(s=><div key={s.k||"n"} style={{width:pct(b.by[s.k]||0,b.clients)+"%",background:s.c}}/>)}</div>
+                <div style={{display:"flex",justifyContent:"space-between",fontSize:11,color:C.textS}}>
+                  <span><span style={{color:"#34D399"}}>مجدد {b.by["مجدد"]||0}</span> · <span style={{color:"#60A5FA"}}>جدد {b.by["جدد"]||0}</span> · <span style={{color:"#F87171"}}>فقد {b.by["فقد"]||0}</span></span>
+                  <span style={{color:C.text,fontWeight:700}}>{renewPct(b.by,b.clients)}%</span>
+                </div>
+              </Card>);})}
+          </div>
+        </div>}
+      </div>
+      {addM&&<div onClick={()=>setAddM(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:9998}}>
+        <div onClick={e=>e.stopPropagation()} style={{background:C.bgModal,border:`1px solid ${C.borderH}`,borderRadius:16,padding:24,width:340}}>
+          <div style={{color:C.text,fontSize:16,fontWeight:800,marginBottom:14}}>إضافة شهر جديد</div>
+          <input type="month" value={addM.month} onChange={e=>setAddM({...addM,month:e.target.value})} style={{width:"100%",padding:"10px",borderRadius:10,background:C.bgCard,border:`1px solid ${C.border}`,color:C.text,fontFamily:"Cairo",colorScheme:"dark",marginBottom:12}}/>
+          {month&&<label style={{display:"flex",gap:8,alignItems:"center",color:C.textS,fontSize:12,marginBottom:16,cursor:"pointer"}}><input type="checkbox" checked={addM.copy} onChange={e=>setAddM({...addM,copy:e.target.checked})}/>انقل العملاء من شهر {mrMonthLabel(month)} (من غير حالات)</label>}
+          <div style={{display:"flex",gap:10}}><Btn onClick={submitMonth} style={{flex:1}}>إضافة</Btn><button onClick={()=>setAddM(null)} style={{padding:"10px 16px",borderRadius:12,background:"transparent",border:`1px solid ${C.border}`,color:C.textS,fontFamily:"Cairo",cursor:"pointer"}}>إلغاء</button></div>
+        </div>
+      </div>}
+    </div>
+  );
+}
+
 // ═══ CAMPAIGNS ════════════════════════════════════════════════════════════════
 function AddCampaignModal({open,onClose,onAdd,clients,currentUser}){
   const myClients=currentUser?.role==="media_buyer"?clients.filter(c=>c.status==="active"&&c.mb===currentUser.id):clients.filter(c=>c.status==="active");
@@ -4205,32 +4383,7 @@ export default function App(){
       }}
       clients={clients} users={users} currentUser={user}
     />,
-    "media-renewals": <MediaRenewals
-      tasks={mediaRenewals}
-      tabInfo={mediaTabInfo}
-      rollingOver={rollingOverMedia}
-      onRollover={runMediaRollover}
-      setTasks={async (fn) => {
-        const prev = mediaRenewals;
-        const next = typeof fn === "function" ? fn(prev) : fn;
-        const opts = { headers: {"Content-Type":"application/json"} };
-        try{
-          if (next.length > prev.length) {
-            const t = next[next.length-1];
-            await wmAuthFetch(mediaRenewalsUrl(), {...opts, method:"POST", body: JSON.stringify(t)});
-          } else if (next.length < prev.length) {
-            const removed = prev.find(t => !next.find(x => x.id === t.id));
-            if (removed) await wmAuthFetch(mediaRenewalsUrl(), {...opts, method:"DELETE", body: JSON.stringify({id: removed.id})});
-          } else {
-            const changed = next.find((t,i) => JSON.stringify(t) !== JSON.stringify(prev[i]));
-            if (changed) await wmAuthFetch(mediaRenewalsUrl(), {...opts, method:"PUT", body: JSON.stringify(changed)});
-          }
-        }catch(e){ console.error("Media renewals sheet sync failed:", e); }
-        setMediaRenewals(next);
-        loadMediaRenewalsFromSheet();
-      }}
-      clients={clients} users={users} currentUser={user}
-    />,
+    "media-renewals": <MediaRenewalsCRM users={users} currentUser={user}/>,
     campaigns: <Campaigns
       campaigns={campaigns}
       setCampaigns={(fn) => {
