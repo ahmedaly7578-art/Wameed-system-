@@ -743,7 +743,7 @@ function Scorecard({clients,campaigns,tasks,users}){
 }
 
 // ═══ CLIENT SATISFACTION ══════════════════════════════════════════════════════
-function Satisfaction({clients,satisfaction,setSatisfaction,users}){
+function Satisfaction({clients,satisfaction,setSatisfaction,users,isAdmin}){
   const [addOpen,setAddOpen]=useState(false);
   const [f,setF]=useState({clientId:"",score:5,comment:""});
   const [month]=useState("2025-05");
@@ -844,6 +844,7 @@ function Satisfaction({clients,satisfaction,setSatisfaction,users}){
                   )}
                 </div>
                 <div style={{display:"flex",gap:1,flexShrink:0,marginRight:8}}>{stars(s.score)}</div>
+                {isAdmin&&<button title="حذف التقييم" onClick={async()=>{if(!window.confirm("حذف هذا التقييم؟"))return;if(typeof s.id==="string"&&window.__SB){try{await window.__SB.from("satisfaction").delete().eq("id",s.id);}catch(e){}}setSatisfaction(p=>p.filter(x=>x.id!==s.id));}} style={{marginRight:8,padding:"4px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.25)",color:C.red,fontSize:11,fontFamily:"Cairo",cursor:"pointer",flexShrink:0}}>🗑 حذف</button>}
               </div>
             );
           })}
@@ -4336,7 +4337,7 @@ export default function App(){
     churn: <ChurnTracker clients={clients} users={users}/>,
     targets: <Targets clients={clients} campaigns={campaigns} users={users} targets={targets} setTargets={setTargets} isAdmin={user?.role==="admin"}/>,
     scorecard: <Scorecard clients={clients} campaigns={campaigns} tasks={tasks} users={users}/>,
-    satisfaction: <Satisfaction
+    satisfaction: <Satisfaction isAdmin={user?.role==="admin"}
       clients={clients} satisfaction={satisfaction}
       setSatisfaction={(fn) => {
         const prev = satisfaction;
