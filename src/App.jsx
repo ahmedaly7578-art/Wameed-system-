@@ -2650,13 +2650,13 @@ function MediaRenewalsCRM({users,currentUser}){
                     <tr key={r.id} style={{background:st==="فقد"?"rgba(248,113,113,0.07)":st==="جدد"?"rgba(96,165,250,0.06)":"transparent"}}>
                       <td style={{...cell,color:C.textM}}>{i+1}</td>
                       <td style={{...cell,minWidth:190}}>{ro?r.project_name:<input defaultValue={r.project_name} onBlur={e=>{if(e.target.value!==r.project_name)save(r,{project_name:e.target.value});}} style={{...inp,fontWeight:700}}/>}</td>
-                      <td style={cell}>{ro?(r.end_date||r.end_raw||"—"):<input type="date" defaultValue={r.end_date||""} onBlur={e=>{if(e.target.value!==(r.end_date||""))save(r,{end_date:e.target.value||null});}} style={{...inp,colorScheme:"dark",width:130}}/>}</td>
+                      <td style={cell}>{ro?(r.end_date?r.end_date.split("-").reverse().join("/"):(r.end_raw||"—")):<input type="date" defaultValue={r.end_date||""} onBlur={e=>{if(e.target.value!==(r.end_date||""))save(r,{end_date:e.target.value||null});}} style={{...inp,colorScheme:"dark",width:130}}/>}</td>
                       <td style={{...cell,whiteSpace:"nowrap",color:d===null?C.textM:d<0?C.red:d<=7?C.orange:C.textS}}>{d===null?"—":d<0?`انتهى من ${-d} يوم`:d===0?"النهاردة":`باقي ${d} يوم`}</td>
-                      <td style={{...cell,textAlign:"center"}}><input type="checkbox" checked={!!r.meeting_done} onChange={e=>save(r,{meeting_done:e.target.checked})}/></td>
-                      <td style={cell}><select value={MR_STATUSES.some(s=>s.k===st)?st:""} onChange={e=>save(r,{status:e.target.value})} style={{padding:"5px 8px",borderRadius:8,background:C.bgCard,border:`1px solid ${sc(st)}`,color:sc(st),fontFamily:"Cairo",fontSize:12,outline:"none"}}>
-                        <option value="">— الحالة —</option>{MR_STATUSES.filter(s=>s.k).map(s=><option key={s.k} value={s.k}>{s.k}</option>)}</select></td>
-                      <td style={{...cell,textAlign:"center"}}><input type="checkbox" checked={!!r.upsell} onChange={e=>save(r,{upsell:e.target.checked})}/></td>
-                      <td style={{...cell,minWidth:150}}><input defaultValue={r.notes||""} onBlur={e=>{if(e.target.value!==(r.notes||""))save(r,{notes:e.target.value});}} style={inp} placeholder="—"/></td>
+                      <td style={{...cell,textAlign:"center"}}><input type="checkbox" checked={!!r.meeting_done} disabled={ro} onChange={e=>save(r,{meeting_done:e.target.checked})}/></td>
+                      <td style={cell}>{ro?<span style={{color:sc(st),fontWeight:700}}>{st||"—"}</span>:<select value={MR_STATUSES.some(s=>s.k===st)?st:""} onChange={e=>save(r,{status:e.target.value})} style={{padding:"5px 8px",borderRadius:8,background:C.bgCard,border:`1px solid ${sc(st)}`,color:sc(st),fontFamily:"Cairo",fontSize:12,outline:"none"}}>
+                        <option value="">— الحالة —</option>{MR_STATUSES.filter(s=>s.k).map(s=><option key={s.k} value={s.k}>{s.k}</option>)}</select>}</td>
+                      <td style={{...cell,textAlign:"center"}}><input type="checkbox" checked={!!r.upsell} disabled={ro} onChange={e=>save(r,{upsell:e.target.checked})}/></td>
+                      <td style={{...cell,minWidth:150}}>{ro?(r.notes||"—"):<input defaultValue={r.notes||""} onBlur={e=>{if(e.target.value!==(r.notes||""))save(r,{notes:e.target.value});}} style={inp} placeholder="—"/>}</td>
                       <td style={{...cell,minWidth:80}}>{ro?r.seo:<input defaultValue={r.seo||""} onBlur={e=>{if(e.target.value!==(r.seo||""))save(r,{seo:e.target.value});}} style={inp} placeholder="—"/>}</td>
                       <td style={{...cell,minWidth:110}}><BuyerSel r={r}/></td>
                       <td style={{...cell,minWidth:80}}>{ro?r.package:<input defaultValue={r.package||""} onBlur={e=>{if(e.target.value!==(r.package||""))save(r,{package:e.target.value});}} style={inp} placeholder="—"/>}</td>
@@ -2669,13 +2669,13 @@ function MediaRenewalsCRM({users,currentUser}){
           </div>
           <div style={{flex:"0 0 290px",width:290,maxWidth:"100%"}}>
             <Card s={{marginBottom:12,background:"linear-gradient(135deg,rgba(232,121,160,0.18),rgba(123,111,224,0.18))",borderColor:"rgba(232,121,160,0.35)"}}>
-              <div style={{color:C.textS,fontSize:11,marginBottom:4}}>👑 Ahmed Ali (المدير) · الإجمالي</div>
+              <div style={{color:C.textS,fontSize:11,marginBottom:4}}>{admin?"👑 Ahmed Ali (المدير) · الإجمالي":"👤 عملائي · عرض فقط"}</div>
               <div style={{display:"flex",alignItems:"baseline",gap:8}}><span style={{color:C.text,fontSize:34,fontWeight:800}}>{stats.total}</span><span style={{color:C.textS,fontSize:13}}>عميل</span></div>
               <div style={{display:"flex",height:8,borderRadius:6,overflow:"hidden",margin:"10px 0 8px",background:"rgba(255,255,255,0.08)"}}>{MR_STATUSES.map(s=><div key={s.k||"n"} style={{width:pct(stats.by[s.k]||0,stats.total)+"%",background:s.c}}/>)}</div>
               <div style={{display:"flex",flexWrap:"wrap",gap:"4px 12px",fontSize:11}}>{MR_STATUSES.map(s=><span key={s.k||"n"} style={{color:s.c}}>{s.l||s.k} {stats.by[s.k]||0} ({pct(stats.by[s.k]||0,stats.total)}%)</span>)}</div>
             </Card>
-            <div style={{color:C.textS,fontSize:12,fontWeight:700,margin:"14px 4px 8px"}}>الميديا بيرز · {stats.buyers.length}</div>
-            {stats.buyers.map(b=>{const on=buyerF===b.name;return(
+            {admin&&<div style={{color:C.textS,fontSize:12,fontWeight:700,margin:"14px 4px 8px"}}>الميديا بيرز · {stats.buyers.length}</div>}
+            {admin&&stats.buyers.map(b=>{const on=buyerF===b.name;return(
               <Card key={b.name} onClick={()=>setBuyerF(on?"":b.name)} s={{marginBottom:10,padding:"12px 14px",borderColor:on?C.pink:C.border}}>
                 <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
                   <div style={{display:"flex",alignItems:"center",gap:8}}><div style={{width:30,height:30,borderRadius:"50%",background:C.grad,display:"flex",alignItems:"center",justifyContent:"center",color:"white",fontSize:12,fontWeight:800}}>{(b.name[0]||"?").toUpperCase()}</div><span style={{color:C.text,fontSize:13,fontWeight:700}}>{b.name}</span></div>
