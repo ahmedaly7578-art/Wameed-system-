@@ -2,8 +2,8 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { LOGOS } from "./brandLogos.js";
 
 const C={bg:"#070E1F",bgCard:"#0D1526",bgHover:"#111E35",bgModal:"#0A1220",border:"rgba(255,255,255,0.07)",borderH:"rgba(255,255,255,0.14)",text:"#F1F5FF",textS:"rgba(255,255,255,0.5)",textM:"rgba(255,255,255,0.25)",pink:"#E879A0",purple:"#7B6FE0",green:"#34D399",blue:"#60A5FA",orange:"#F59E0B",red:"#F87171",teal:"#2DD4BF",grad:"linear-gradient(135deg,#E879A0 0%,#7B6FE0 100%)"};
-const RC={admin:C.pink,media_buyer:C.purple,social_media:C.green,account_manager:C.blue,designer:C.teal};
-const RL={admin:"مدير النظام",media_buyer:"Media Buyer",social_media:"Social Media",account_manager:"Account Manager",designer:"Designer",viewer:"مشاهدة فقط"};
+const RC={admin:C.pink,media_buyer:C.purple,social_media:C.green,account_manager:C.blue,designer:C.teal,head_account:C.orange};
+const RL={admin:"مدير النظام",media_buyer:"Media Buyer",social_media:"Social Media",account_manager:"Account Manager",designer:"Designer",viewer:"مشاهدة فقط",head_account:"Head Account"};
 const SL={active:"نشط",hold:"موقوف",cancelled:"ملغي",pending:"قيد التفعيل"};
 const SC={active:C.green,hold:C.orange,cancelled:C.red,pending:C.blue};
 const PLATS=["Meta","Snapchat","TikTok","Google","YouTube","X"];
@@ -1180,8 +1180,9 @@ function ClientDetail({currentUser,c,users,clients,onBack,notes,setNotes,satisfa
   const [asBusy,setAsBusy]=useState("");
   const setAssign=async(k,col,v)=>{
     setAsBusy("Saving...");
-    try{const r=await window.__SB.from("clients").update({[col]:v||null}).eq("id",c.id).select("id");
-      if(r.error||!r.data||!r.data.length){setAsBusy("Could not save");}
+    try{const nv={mb:c.mb||null,sm:c.sm||null,am:c.am||null,[k]:v||null};
+      const r=currentUser?.role==="head_account"?await window.__SB.rpc("wm_assign_client",{p_client:c.id,p_mb:nv.mb,p_sm:nv.sm,p_am:nv.am}):await window.__SB.from("clients").update({[col]:v||null}).eq("id",c.id).select("id");
+      if(r.error||(currentUser?.role==="head_account"?r.data!==true:(!r.data||!r.data.length))){setAsBusy("Could not save");}
       else{setClients(p=>p.map(x=>x.id===c.id?{...x,[k]:v||null,[col]:v||null}:x));setAsBusy("Saved");}}catch(e){setAsBusy("Could not save");}
     setTimeout(()=>setAsBusy(""),2500);
   };
@@ -1222,7 +1223,7 @@ function ClientDetail({currentUser,c,users,clients,onBack,notes,setNotes,satisfa
           : <span style={{color:C.text,fontSize:13}}>{(COMPANIES.find(o=>o.v===c.company)||{}).l||"لم تُحدد"}</span>}
         {coBusy&&<span style={{color:C.orange,fontSize:12}}>{coBusy}</span>}
       </div>
-      {currentUser?.role==="admin"&&<div style={{display:"flex",alignItems:"center",gap:14,marginBottom:14,flexWrap:"wrap",direction:"ltr"}}>
+      {(currentUser?.role==="admin"||currentUser?.role==="head_account")&&<div style={{display:"flex",alignItems:"center",gap:14,marginBottom:14,flexWrap:"wrap",direction:"ltr"}}>
         {[["mb","mb_id","Media Buyer","media_buyer"],["sm","sm_id","Social Media","social_media"],["am","am_id","Account Manager","account_manager"]].map(([k,col,lab,role])=>(
           <label key={k} style={{display:"flex",alignItems:"center",gap:8,color:C.textS,fontSize:12}}>{lab}:
             <select value={c[k]||""} onChange={e=>setAssign(k,col,e.target.value)} style={{padding:"7px 12px",background:C.bgCard,border:`1px solid ${C.border}`,borderRadius:10,color:C.text,fontSize:13,fontFamily:"Cairo"}}>
@@ -3415,7 +3416,7 @@ function TeamMgmt({users,setUsers}){
         <Inp label="البريد الإلكتروني" value={f.email} onChange={v=>sf("email",v)} type="email" req placeholder="ahmed@wameed.sa"/>
         <Inp label="كلمة المرور" value={f.password} onChange={v=>sf("password",v)} type={showPw?"text":"password"} req placeholder="••••••••"/>
         <button type="button" onClick={()=>setShowPw(x=>!x)} style={{background:"none",border:"none",color:C.textM,fontSize:11,cursor:"pointer",fontFamily:"Cairo",marginTop:-8,marginBottom:10}}>{showPw?"إخفاء كلمة المرور":"إظهار كلمة المرور"}</button>
-        <Sel label="الدور" value={f.role} onChange={v=>sf("role",v)} opts={[{v:"admin",l:"مدير النظام (صلاحيات كاملة)"},{v:"media_buyer",l:"Media Buyer"},{v:"social_media",l:"Social Media"},{v:"account_manager",l:"Account Manager"},{v:"designer",l:"Designer"},{v:"viewer",l:"مشاهدة فقط (قراءة بدون تعديل)"}]} req/>
+        <Sel label="الدور" value={f.role} onChange={v=>sf("role",v)} opts={[{v:"admin",l:"مدير النظام (صلاحيات كاملة)"},{v:"media_buyer",l:"Media Buyer"},{v:"social_media",l:"Social Media"},{v:"account_manager",l:"Account Manager"},{v:"designer",l:"Designer"},{v:"viewer",l:"مشاهدة فقط (قراءة بدون تعديل)"},{v:"head_account",l:"Head Account (يشوف كل العملاء، تعديل التعيين فقط)"}]} req/>
         {err&&<div style={{background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.25)",borderRadius:10,padding:"10px 14px",marginBottom:14,color:"#FCA5A5",fontSize:12}}>⚠️ {err}</div>}
         <div style={{display:"flex",gap:10}}>
           <Btn onClick={save} style={{flex:1,padding:13,opacity:saving?0.7:1}}>
@@ -4633,6 +4634,7 @@ export default function App(){
       <button className="wm-hamburger" onClick={()=>setNavOpen(v=>!v)} aria-label="فتح القائمة">
         {navOpen ? "✕" : "☰"}
       </button>
+      {user?.role==="head_account"&&<div style={{position:"fixed",bottom:12,left:12,zIndex:9998,background:"#1E1B4B",border:"1px solid #F59E0B",color:"#FDE68A",padding:"6px 12px",borderRadius:10,fontSize:12,fontFamily:"Cairo"}}>👁 Head Account: مشاهدة وتحميل + تعيين الفريق فقط</div>}
       {user?.role==="viewer"&&<div style={{position:"fixed",bottom:12,left:12,zIndex:9998,background:"#1E1B4B",border:"1px solid #7B6FE0",color:"#C7D2FE",padding:"6px 12px",borderRadius:10,fontSize:12,fontFamily:"Cairo"}}>👁 وضع المشاهدة فقط</div>}
       {loadErr&&<div style={{position:"fixed",top:0,left:0,right:0,zIndex:9999,background:"#7F1D1D",color:"#FEE2E2",padding:"10px 16px",display:"flex",gap:12,alignItems:"center",justifyContent:"center",fontSize:13,fontFamily:"Cairo"}}><span>⚠️ {loadErr}</span><button onClick={()=>loadFromDB()} style={{padding:"4px 12px",borderRadius:8,border:"1px solid #FCA5A5",background:"transparent",color:"#FEE2E2",cursor:"pointer",fontFamily:"Cairo"}}>إعادة المحاولة</button></div>}
       <Sidebar page={page} setPage={setPage} user={user} onLogout={() => setUser(null)} unread={unread}
