@@ -203,6 +203,7 @@ const NAV=[
   {id:"ai",icon:"🤖",label:"AI تحليل"},
   {id:"tasks",icon:"✅",label:"المهام"},
   {id:"reports",icon:"📋",label:"التقارير"},
+  {id:"weekly-reports",icon:"🗓️",label:"التقارير الأسبوعية"},
   {id:"churn",icon:"📉",label:"Churn Tracker"},
   {id:"targets",icon:"🎯",label:"الأهداف"},
   {id:"scorecard",icon:"🏆",label:"Scorecard"},
@@ -2710,6 +2711,100 @@ function MediaRenewalsCRM({users,currentUser}){
   );
 }
 
+// ═══ WEEKLY REPORTS (auto every Thursday 12:00 Cairo, Thu-Wed) ═══════════════
+const WR_API="https://jokdohhukkbrergfauwc.supabase.co/functions/v1/weekly-reports";
+const wrCall=async(body)=>{const r=await wmAuthFetch(WR_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||("http "+r.status));return j;};
+const wrEsc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const wrN=(v,d=0)=>v===null||v===undefined||!isFinite(v)?"—":Number(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const wrDate=s=>s?String(s).slice(0,10).split("-").reverse().join("/"):"";
+function wrTotals(rows){const t={spend:0,impressions:0,clicks:0,purchases:0,revenue:0};rows.forEach(r=>{t.spend+=+r.spend||0;t.impressions+=+r.impressions||0;t.clicks+=+r.clicks||0;t.purchases+=+r.purchases||0;t.revenue+=+r.revenue||0;});return t;}
+function wrByCur(list){const m={};list.forEach(r=>{const k=r.currency||"—";(m[k]=m[k]||[]).push(r);});return m;}
+function wrBuildHTML(rep){
+  const B=rep.company?BRANDS[rep.company]:null;const d=rep.data||{};
+  const bg=B?B.bg:"linear-gradient(135deg,#374151,#1F2937)",ac=B?B.accent:"#9CA3AF",fg=B?B.fg:"#FFFFFF";
+  const camps=d.campaigns||[],daily=d.daily||[];
+  const cur=wrByCur(camps);
+  const kpis=Object.entries(cur).map(([c,rows])=>{const t=wrTotals(rows);
+    const items=[["الإنفاق",wrN(t.spend,2)+" "+c],["الظهور",wrN(t.impressions)],["النقرات",wrN(t.clicks)],["CTR",t.impressions>0?wrN(t.clicks/t.impressions*100,2)+"%":"—"],["المبيعات (عدد)",wrN(t.purchases)],["قيمة المبيعات",wrN(t.revenue,2)+" "+c],["ROAS",t.spend>0?wrN(t.revenue/t.spend,2):"—"],["تكلفة الطلب",t.purchases>0?wrN(t.spend/t.purchases,2)+" "+c:"—"]];
+    return `<h3>ملخص الأسبوع (${wrEsc(c)})</h3><div class="grid">${items.map(([l,v])=>`<div class="k"><div class="kl">${l}</div><div class="kv">${v}</div></div>`).join("")}</div>`;}).join("");
+  const campTbl=Object.entries(cur).map(([c,rows])=>`<h3>الحملات (${wrEsc(c)})</h3><table><tr><th>الحملة</th><th>المنصة</th><th>الحالة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>المبيعات</th><th>القيمة</th><th>ROAS</th></tr>${rows.map(r=>`<tr><td>${wrEsc(r.name||r.campaign_id)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.status||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td><td>${r.spend>0?wrN(r.revenue/r.spend,2):"—"}</td></tr>`).join("")}</table>`).join("");
+  const dayTbl=daily.length?`<h3>التفصيل اليومي</h3><table><tr><th>اليوم</th><th>المنصة</th><th>العملة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>المبيعات</th><th>القيمة</th></tr>${daily.map(r=>`<tr><td>${wrDate(r.date)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.currency||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td></tr>`).join("")}</table>`:"";
+  const fu=(d.follow_ups||[]),nt=(d.notes||[]),tk=(d.tasks||[]);
+  const work=(fu.length||nt.length||tk.length)?`<h3>ما تم للعميل هذا الأسبوع</h3><ul>${fu.map(f=>`<li><b>متابعة ${wrDate(f.date)}</b>${f.by?" ("+wrEsc(f.by)+")":""}: ${wrEsc(f.text)}</li>`).join("")}${nt.map(f=>`<li><b>ملاحظة ${wrDate(f.date)}</b>${f.by?" ("+wrEsc(f.by)+")":""}: ${wrEsc((f.title?f.title+" - ":"")+(f.content||""))}</li>`).join("")}${tk.map(f=>`<li><b>مهمة</b>: ${wrEsc(f.title)} (${wrEsc(f.status||"")}${f.to?" - "+wrEsc(f.to):""})</li>`).join("")}</ul>`:`<h3>ما تم للعميل هذا الأسبوع</h3><p class="mut">لا توجد متابعات أو ملاحظات مسجلة لهذا الأسبوع.</p>`;
+  const none=camps.length?"":`<h3>أرقام الحملات</h3><p class="mut">${(d.accounts||[]).length?"لا توجد أرقام حملات لهذا الأسبوع على الحسابات المربوطة.":"لا يوجد حساب إعلاني مربوط بهذا العميل بعد."}</p>`;
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير أسبوعي - ${wrEsc(rep.client_name)}</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:Cairo,Tahoma,Arial,sans-serif;background:#F3F4F6;color:#111827}
+.page{max-width:900px;margin:0 auto;background:#fff}.hd{background:${bg};color:${fg};padding:28px 32px;display:flex;align-items:center;justify-content:space-between;gap:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.hd img{height:56px;max-width:180px;object-fit:contain}.hd h1{margin:0;font-size:24px}.hd .s{color:${ac};font-size:13px;margin-top:4px;letter-spacing:1px}
+.bd{padding:24px 32px}h3{margin:22px 0 10px;font-size:16px;border-right:4px solid ${ac};padding-right:10px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.k{border:1px solid #E5E7EB;border-radius:10px;padding:10px;text-align:center}.kl{font-size:11px;color:#6B7280}.kv{font-size:17px;font-weight:800;margin-top:4px;direction:ltr}
+table{width:100%;border-collapse:collapse;font-size:12px}th{background:${ac}33;text-align:right;padding:7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{padding:7px;border-bottom:1px solid #E5E7EB}
+ul{padding-right:18px;line-height:1.9;font-size:13px}.mut{color:#6B7280;font-size:13px}.ft{background:${bg};color:${fg};padding:12px 32px;font-size:11px;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@media print{body{background:#fff}.page{max-width:none}}</style></head><body><div class="page"><div class="hd"><div><h1>${wrEsc(rep.client_name)}</h1><div class="s">التقرير الأسبوعي · ${wrDate(rep.week_start)} إلى ${wrDate(rep.week_end)}</div></div>${B&&B.logo?`<img src="${B.logo}" alt="">`:`<div class="s">${B?B.en:""}</div>`}</div><div class="bd">${kpis}${none}${campTbl}${dayTbl}${work}</div><div class="ft">${B?wrEsc(B.name)+" · "+B.en:"تقرير داخلي"} · أُنشئ تلقائياً ${wrDate(rep.generated_at)}</div></div></body></html>`;
+}
+function WeeklyReports({currentUser}){
+  const [weeks,setWeeks]=useState([]);const [we,setWe]=useState("");const [rows,setRows]=useState([]);const [admin,setAdmin]=useState(false);
+  const [loading,setLoading]=useState(true);const [err,setErr]=useState("");const [msg,setMsg]=useState("");const [q,setQ]=useState("");const [staff,setStaff]=useState("");const [view,setView]=useState(null);
+  const flash=t=>{setMsg(t);setTimeout(()=>setMsg(""),3000);};
+  const loadWeek=async(w)=>{setLoading(true);setErr("");try{const j=await wrCall({action:"list",week_end:w});setRows(j.rows||[]);setAdmin(j.admin);setWe(w);}catch(e){setErr(String(e.message||e));}setLoading(false);};
+  const init=async(pick)=>{try{const j=await wrCall({action:"weeks"});setWeeks(j.weeks||[]);setAdmin(j.admin);const w=pick||(j.weeks&&j.weeks[0]&&j.weeks[0].week_end);if(w)await loadWeek(w);else setLoading(false);}catch(e){setErr(String(e.message||e));setLoading(false);}};
+  useEffect(()=>{init();},[]);
+  const generate=async()=>{setMsg("...جاري التوليد");try{const j=await wrCall({action:"generate"});flash(`✅ اتولّد ${j.generated} تقرير`);await init(j.week_end);}catch(e){flash("❌ "+(e.message||e));}};
+  const download=(r)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([wrBuildHTML(r)],{type:"text/html;charset=utf-8"}));a.download=`weekly-${r.client_name.replace(/[^\w\u0600-\u06FF]+/g,"_")}-${r.week_end}.html`;a.click();};
+  const printPDF=(r)=>{const w=window.open("","_blank");if(!w){flash("اسمح بالنوافذ المنبثقة");return;}w.document.write(wrBuildHTML(r));w.document.close();setTimeout(()=>w.print(),600);};
+  const waText=(r)=>{const t=wrTotals(r.data.campaigns||[]);const cur=(r.data.campaigns||[])[0]?.currency||"";return `التقرير الأسبوعي - ${r.client_name}\n${wrDate(r.week_start)} إلى ${wrDate(r.week_end)}\n`+(r.data.campaigns&&r.data.campaigns.length?`الإنفاق: ${wrN(t.spend,2)} ${cur}\nالمبيعات: ${wrN(t.purchases)}\nقيمة المبيعات: ${wrN(t.revenue,2)} ${cur}\n`:"")+`التفاصيل في ملف التقرير المرفق.`;};
+  const csvAll=()=>{const esc=v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};const h=["العميل","الشركة","Media Buyer","Social","Account Manager","المنصة","الحملة","العملة","الإنفاق","الظهور","النقرات","المبيعات","القيمة","عدد المتابعات"];const out=[];shown.forEach(r=>{const cs=r.data.campaigns||[];if(!cs.length)out.push([r.client_name,r.company||"",r.mb||"",r.sm||"",r.am||"","","","","","","","","",(r.data.follow_ups||[]).length]);cs.forEach(c=>out.push([r.client_name,r.company||"",r.mb||"",r.sm||"",r.am||"",c.platform,c.name,c.currency,c.spend,c.impressions,c.clicks,c.purchases,c.revenue,(r.data.follow_ups||[]).length]));});
+    const csv="\uFEFF"+[h,...out].map(r=>r.map(esc).join(",")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download=`weekly-reports-${we}.csv`;a.click();};
+  const staffNames=useMemo(()=>{const s=new Set();rows.forEach(r=>[r.mb,r.sm,r.am].forEach(n=>n&&s.add(n)));return [...s].sort();},[rows]);
+  const shown=rows.filter(r=>(!q||r.client_name.toLowerCase().includes(q.toLowerCase()))&&(!staff||[r.mb,r.sm,r.am].includes(staff)));
+  const week=weeks.find(w=>w.week_end===we);
+  const btn={padding:"7px 12px",borderRadius:9,background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,color:C.textS,fontSize:12,fontFamily:"Cairo",cursor:"pointer"};
+  return(
+    <div>
+      <TB title="التقارير الأسبوعية 🗓️" sub={week?`الأسبوع ${wrDate(week.week_start)} إلى ${wrDate(week.week_end)} · ${rows.length} عميل · بتتولّد تلقائي كل خميس 9 الصبح`:"بتتولّد تلقائي كل خميس 9 الصبح بتوقيت القاهرة"}>
+        {admin&&<Btn onClick={generate} style={{padding:"10px 16px"}}>🔄 توليد الآن</Btn>}
+        <button onClick={csvAll} disabled={!shown.length} style={{...btn,padding:"10px 14px",fontSize:13}}>⬇️ تصدير الكل CSV</button>
+      </TB>
+      <div className="wm-page" style={{padding:"0 32px 40px"}}>
+        {msg&&<div style={{position:"fixed",top:20,left:"50%",transform:"translateX(-50%)",background:C.bgModal,border:`1px solid ${C.borderH}`,color:C.text,padding:"10px 18px",borderRadius:12,zIndex:9999,fontSize:13}}>{msg}</div>}
+        {err&&<Card s={{marginBottom:14,color:C.red,fontSize:13}}>تعذر التحميل: {err}</Card>}
+        <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:14}}>{weeks.map(w=><button key={w.week_end} onClick={()=>loadWeek(w.week_end)} style={{padding:"8px 14px",borderRadius:20,border:`1px solid ${w.week_end===we?C.pink:C.border}`,background:w.week_end===we?"rgba(232,121,160,0.15)":"transparent",color:w.week_end===we?C.text:C.textS,fontFamily:"Cairo",fontSize:12,cursor:"pointer"}}>{wrDate(w.week_start)} ← {wrDate(w.week_end)}</button>)}</div>
+        {!loading&&!weeks.length&&!err&&<Card s={{textAlign:"center",padding:"40px",color:C.textS,fontSize:13}}>لسه مفيش تقارير. أول تقرير تلقائي يوم الخميس 9 الصبح.{admin?" أو اضغط \"توليد الآن\".":""}</Card>}
+        {loading&&<div style={{color:C.textS,fontSize:13,padding:20}}>...جاري التحميل</div>}
+        {weeks.length>0&&<div style={{display:"flex",gap:10,marginBottom:14,alignItems:"center",flexWrap:"wrap"}}>
+          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔍 بحث باسم العميل" style={{flex:1,minWidth:180,padding:"9px 12px",borderRadius:10,background:C.bgCard,border:`1px solid ${C.border}`,color:C.text,fontFamily:"Cairo",fontSize:13,outline:"none"}}/>
+          {admin&&<select value={staff} onChange={e=>setStaff(e.target.value)} style={{padding:"9px 12px",borderRadius:10,background:C.bgCard,border:`1px solid ${C.border}`,color:C.textS,fontFamily:"Cairo",fontSize:13}}><option value="">كل الفريق</option>{staffNames.map(n=><option key={n} value={n}>{n}</option>)}</select>}
+          <span style={{color:C.textS,fontSize:12}}>{shown.length} تقرير{!admin?" (عملاءك بس)":""}</span></div>}
+        <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(330px,1fr))",gap:12}}>
+          {shown.map(r=>{const B=r.company?BRANDS[r.company]:null;const cs=r.data.campaigns||[];const cur=wrByCur(cs);return(
+            <Card key={r.id} s={{padding:0,overflow:"hidden"}}>
+              <div style={{background:B?B.bg:"linear-gradient(135deg,#374151,#1F2937)",padding:"10px 14px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
+                <div style={{color:B?B.fg:"#fff",fontWeight:800,fontSize:13}}>{r.client_name}</div>
+                <div style={{color:B?B.accent:"#9CA3AF",fontSize:10,letterSpacing:1,fontWeight:700}}>{B?B.en:"بدون شركة"}</div>
+              </div>
+              <div style={{padding:"12px 14px"}}>
+                <div style={{color:C.textS,fontSize:11,marginBottom:8}}>👤 {[r.mb,r.sm,r.am].filter(Boolean).join(" · ")||"—"}</div>
+                {cs.length?Object.entries(cur).map(([c,list])=>{const t=wrTotals(list);return <div key={c} style={{display:"flex",gap:14,fontSize:12,color:C.text,marginBottom:4,flexWrap:"wrap"}}><span>💸 {wrN(t.spend,2)} {c}</span><span>🛒 {wrN(t.purchases)}</span><span>💰 {wrN(t.revenue,2)}</span></div>;}):<div style={{color:C.textM,fontSize:12}}>{(r.data.accounts||[]).length?"لا أرقام حملات هذا الأسبوع":"مفيش حساب إعلاني مربوط"}</div>}
+                <div style={{color:C.textS,fontSize:11,margin:"6px 0 10px"}}>📝 {(r.data.follow_ups||[]).length} متابعة · {(r.data.notes||[]).length} ملاحظة · {(r.data.tasks||[]).length} مهمة</div>
+                <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                  <button style={btn} onClick={()=>setView(r)}>👁 عرض</button>
+                  <button style={btn} onClick={()=>download(r)}>⬇️ تحميل</button>
+                  <button style={btn} onClick={()=>printPDF(r)}>🖨 PDF</button>
+                  <a style={{...btn,textDecoration:"none"}} target="_blank" rel="noreferrer" href={"https://wa.me/?text="+encodeURIComponent(waText(r))}>💬 واتساب</a>
+                </div>
+              </div>
+            </Card>);})}
+        </div>
+      </div>
+      {view&&<div onClick={()=>setView(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:9998,display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
+        <div onClick={e=>e.stopPropagation()} style={{width:"min(940px,100%)",height:"90vh",background:"#fff",borderRadius:14,overflow:"hidden",display:"flex",flexDirection:"column"}}>
+          <div style={{display:"flex",gap:8,padding:"8px 12px",background:C.bgModal}}><button style={btn} onClick={()=>download(view)}>⬇️ تحميل</button><button style={btn} onClick={()=>printPDF(view)}>🖨 PDF</button><button style={{...btn,marginRight:"auto"}} onClick={()=>setView(null)}>✕ إغلاق</button></div>
+          <iframe title="report" srcDoc={wrBuildHTML(view)} style={{flex:1,border:"none",width:"100%"}}/>
+        </div></div>}
+    </div>
+  );
+}
+
 // ═══ CAMPAIGNS ════════════════════════════════════════════════════════════════
 function AddCampaignModal({open,onClose,onAdd,clients,currentUser}){
   const myClients=currentUser?.role==="media_buyer"?clients.filter(c=>c.status==="active"&&c.mb===currentUser.id):clients.filter(c=>c.status==="active");
@@ -4392,6 +4487,7 @@ export default function App(){
       clients={clients} users={users} currentUser={user}
     />,
     "media-renewals": <MediaRenewalsCRM users={users} currentUser={user}/>,
+    "weekly-reports": <WeeklyReports currentUser={user}/>,
     campaigns: <Campaigns
       campaigns={campaigns}
       setCampaigns={(fn) => {
