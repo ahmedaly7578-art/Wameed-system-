@@ -2527,7 +2527,8 @@ function MediaRenewals({tasks,setTasks,tabInfo,onRollover,rollingOver,clients,us
 // ═══ MEDIA RENEWALS CRM (month tabs, system is master) ════════════════════════
 const MR_API="https://jokdohhukkbrergfauwc.supabase.co/functions/v1/media-renewals-crm";
 const MR_STATUSES=[{k:"مجدد",c:"#34D399"},{k:"جدد",c:"#60A5FA"},{k:"فقد",c:"#F87171"},{k:"هولد",c:"#F59E0B"},{k:"",l:"بدون حالة",c:"#94A3B8"}];
-const mrCall=async(body)=>{const r=await wmAuthFetch(MR_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||("http "+r.status));return j;};
+let MR_AS="";
+const mrCall=async(body0)=>{const body=MR_AS?{...body0,as_user:MR_AS}:body0;const r=await wmAuthFetch(MR_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||("http "+r.status));return j;};
 const mrMonthLabel=m=>{const [y,mm]=m.split("-");return `${parseInt(mm)}/${y}`;};
 const mrDays=(r)=>{if(!r.end_date)return null;const e=new Date(r.end_date+"T00:00:00");const t=new Date();t.setHours(0,0,0,0);return Math.round((e-t)/86400000);};
 const mrParseDate=s=>{s=(s||"").trim();let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(m)return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;m=s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);if(m)return `${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`;m=s.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(m)return s;return null;};
@@ -2544,6 +2545,7 @@ function MediaRenewalsCRM({users,currentUser}){
   const [q,setQ]=useState("");
   const [addM,setAddM]=useState(null);
   const [toast,setToast]=useState("");
+  const [asUser,setAsUser]=useState("");
   const fileRef=useRef(null);
   const flash=t=>{setToast(t);setTimeout(()=>setToast(""),2500);};
   const load=async(m)=>{
@@ -2556,7 +2558,7 @@ function MediaRenewalsCRM({users,currentUser}){
     }catch(e){setErr(String(e.message||e));}
     setLoading(false);
   };
-  useEffect(()=>{load();},[]);
+  useEffect(()=>{MR_AS="";load();return()=>{MR_AS="";};},[]);
 
   const save=async(r,patch)=>{
     const next={...r,...patch};
@@ -2614,6 +2616,7 @@ function MediaRenewalsCRM({users,currentUser}){
   return(
     <div>
       <TB title="تجديدات الميديا 🔁" sub={month?`شهر ${mrMonthLabel(month)} · ${stats.total} عميل`:"لسه مفيش شهور"}>
+        {currentUser.role==="admin"&&<select value={asUser} onChange={e=>{MR_AS=e.target.value;setAsUser(e.target.value);setBuyerF("");load();}} style={{padding:"10px 12px",borderRadius:10,background:C.bgCard,border:`1px solid ${C.border}`,color:C.textS,fontFamily:"Cairo",fontSize:13}}><option value="">👁 عرض كـ: أنا (المدير)</option>{(users||[]).filter(u=>u.role==="media_buyer").map(u=><option key={u.id} value={u.id}>{u.name}</option>)}</select>}
         {admin&&<><Btn onClick={()=>setAddM({month:new Date().toISOString().slice(0,7),copy:true})} style={{padding:"10px 16px"}}>+ إضافة شهر</Btn>
         <button onClick={addRow} disabled={!month} style={{padding:"10px 16px",borderRadius:10,background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,color:C.textS,fontSize:13,fontFamily:"Cairo",cursor:"pointer"}}>+ عميل</button></>}
         <button onClick={exportCSV} disabled={!rows.length} style={{padding:"10px 14px",borderRadius:10,background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,color:C.textS,fontSize:13,fontFamily:"Cairo",cursor:"pointer"}}>⬇️ تصدير للشيت</button>
@@ -2652,7 +2655,7 @@ function MediaRenewalsCRM({users,currentUser}){
                       <td style={{...cell,minWidth:190}}>{ro?r.project_name:<input defaultValue={r.project_name} onBlur={e=>{if(e.target.value!==r.project_name)save(r,{project_name:e.target.value});}} style={{...inp,fontWeight:700}}/>}</td>
                       <td style={cell}>{ro?(r.end_date?r.end_date.split("-").reverse().join("/"):(r.end_raw||"—")):<input type="date" defaultValue={r.end_date||""} onBlur={e=>{if(e.target.value!==(r.end_date||""))save(r,{end_date:e.target.value||null});}} style={{...inp,colorScheme:"dark",width:130}}/>}</td>
                       <td style={{...cell,whiteSpace:"nowrap",color:d===null?C.textM:d<0?C.red:d<=7?C.orange:C.textS}}>{d===null?"—":d<0?`انتهى من ${-d} يوم`:d===0?"النهاردة":`باقي ${d} يوم`}</td>
-                      <td style={{...cell,textAlign:"center"}}><input type="checkbox" checked={!!r.meeting_done} disabled={ro} onChange={e=>save(r,{meeting_done:e.target.checked})}/></td>
+                      <td style={{...cell,textAlign:"center"}}><input type="checkbox" checked={!!r.meeting_done} onChange={e=>save(r,{meeting_done:e.target.checked})}/></td>
                       <td style={cell}>{ro?<span style={{color:sc(st),fontWeight:700}}>{st||"—"}</span>:<select value={MR_STATUSES.some(s=>s.k===st)?st:""} onChange={e=>save(r,{status:e.target.value})} style={{padding:"5px 8px",borderRadius:8,background:C.bgCard,border:`1px solid ${sc(st)}`,color:sc(st),fontFamily:"Cairo",fontSize:12,outline:"none"}}>
                         <option value="">— الحالة —</option>{MR_STATUSES.filter(s=>s.k).map(s=><option key={s.k} value={s.k}>{s.k}</option>)}</select>}</td>
                       <td style={{...cell,textAlign:"center"}}><input type="checkbox" checked={!!r.upsell} disabled={ro} onChange={e=>save(r,{upsell:e.target.checked})}/></td>
