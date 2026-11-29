@@ -1135,7 +1135,7 @@ function ClientShots({client,currentUser}){
     </div>);
 }
 
-function ClientDetail({currentUser,c,users,clients,onBack,notes,setNotes,satisfaction,campaigns,setClients}){
+function ClientDetail({currentUser,c,users,clients,onBack,notes,setNotes,satisfaction,campaigns,setClients,adAccounts=[]}){
   const [tab,setTab]=useState("overview");
   const [credOpen,setCredOpen]=useState(false);
   const [credF,setCredF]=useState({email:c?.email||"",password:c?.password||""});
@@ -1311,7 +1311,13 @@ function ClientDetail({currentUser,c,users,clients,onBack,notes,setNotes,satisfa
 
         {tab==="campaigns"&&(
           <div>
-            {myCams.length===0
+            {(adAccounts||[]).filter(a=>String(a.client_id)===String(c.id)).map(a=>(
+              <Card key={a.id} s={{marginBottom:14,padding:"14px 16px"}}>
+                <div style={{color:C.text,fontSize:13,fontWeight:800}}>📡 {a.account_name||a.account_id} <span style={{color:C.textM,fontWeight:500,fontSize:11}}>· {a.platform} · live numbers (read-only)</span></div>
+                <AccStats a={a} auto={true}/>
+              </Card>
+            ))}
+            {myCams.length===0&&!(adAccounts||[]).some(a=>String(a.client_id)===String(c.id))
               ? <Card s={{textAlign:"center",padding:"50px"}}><div style={{fontSize:32,marginBottom:10}}>📊</div><div style={{color:C.textS,fontSize:14}}>لا توجد حملات مسجلة لهذا العميل</div></Card>
               : myCams.map(camp=>(
                 <Card key={camp.id} s={{marginBottom:12}}>
@@ -1823,7 +1829,7 @@ function DailyReport({clients,currentUser}){
   );
 }
 
-function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns,currentUser}){
+function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns,currentUser,adAccounts=[]}){
   const [filter,setFilter]=useState("all");
   const [search,setSearch]=useState("");
   const [addOpen,setAddOpen]=useState(false);
@@ -1855,6 +1861,7 @@ function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns
       satisfaction={satisfaction||[]}
       campaigns={campaigns||[]}
       setClients={setClients}
+      adAccounts={adAccounts}
     />
   );
 
@@ -2568,9 +2575,9 @@ function AddCampaignModal({open,onClose,onAdd,clients,currentUser}){
 
 const PLATFORM_STATS_URL = "https://jokdohhukkbrergfauwc.supabase.co/functions/v1/platform-stats";
 const STAT_METRICS = [["spend","Spend"],["impressions","Impressions"],["swipes","Swipes"],["video_views","Video views"],["conversion_purchases","Purchases"],["conversion_purchases_value","Purchase value"]];
-function AccStats({a}){
+function AccStats({a,auto}){
   const iso=(d)=>d.toISOString().slice(0,10);
-  const [open,setOpen]=useState(false);
+  const [open,setOpen]=useState(!!auto);
   const [from,setFrom]=useState(iso(new Date(Date.now()-6*86400000)));
   const [to,setTo]=useState(iso(new Date()));
   const [sel,setSel]=useState(["spend","impressions","swipes"]);
@@ -2589,6 +2596,7 @@ function AccStats({a}){
     }catch(e){setErr("Connection error");}
     setBusy(false);
   };
+  useEffect(()=>{if(auto)load();},[]);
   const byCamp={};
   (data?.rows||[]).forEach(r=>{const k=r.campaign_id;if(!byCamp[k])byCamp[k]={name:r.campaign_name||k,status:r.campaign_status,m:{}};sel.forEach(x=>{byCamp[k].m[x]=(byCamp[k].m[x]||0)+Number(r.metrics?.[x]||0);});});
   (data?.campaigns||[]).forEach(c=>{if(!byCamp[c.id])byCamp[c.id]={name:c.name||c.id,status:c.status,m:{},noData:true};});const camps=Object.values(byCamp);
@@ -3445,6 +3453,13 @@ function ClientPortal({clientData, campaigns, users, onLogout, satisfaction, set
             <div>
               <div style={{color:C.text,fontSize:20,fontWeight:800,marginBottom:6}}>نتائج الحملات الإعلانية</div>
               <div style={{color:C.textS,fontSize:13,marginBottom:24}}>تفاصيل أداء حملاتك على كل منصة</div>
+              {clientData.live&&(clientData.live.days||[]).length+(clientData.live.campaigns||[]).length>0&&(
+                <Card s={{padding:"16px 18px",marginBottom:20}}>
+                  <div style={{color:C.text,fontSize:14,fontWeight:800,marginBottom:10}}>📊 الأرقام الحالية (بتتحدث تلقائياً)</div>
+                  {(clientData.live.days||[]).slice(0,14).map((x,i)=><div key={i} style={{display:"flex",justifyContent:"space-between",fontSize:12,color:C.textS,padding:"4px 0",borderBottom:`1px solid ${C.border}`}}><span>{x.date}</span><span dir="ltr">{x.spend} {x.currency} · {x.purchases} شراء</span></div>)}
+                  {(clientData.live.campaigns||[]).map((x,i)=><div key={i} style={{display:"flex",justifyContent:"space-between",fontSize:12,color:C.text,padding:"4px 0"}}><span>{x.name} <span style={{color:C.textM}}>({x.platform})</span></span><span dir="ltr">{x.spend_7d} {x.currency}</span></div>)}
+                </Card>
+              )}
               {myCams.length===0?<Card s={{textAlign:"center",padding:"60px"}}><div style={{fontSize:40,marginBottom:12}}>📊</div><div style={{color:C.textS,fontSize:14}}>لا توجد بيانات حملات بعد</div></Card>:
               myCams.map(c=>(
                 <Card key={c.id} s={{marginBottom:14}}>
@@ -4105,7 +4120,7 @@ export default function App(){
   const unread = notifs.filter(n => (!n.userId || n.userId === user?.id) && !n.read).length;
   const P = {
     dashboard: <Dashboard clients={clients} users={users} notifs={notifs} followups={followups} tasks={tasks} currentUser={user}/>,
-    clients: <Clients currentUser={user}
+    clients: <Clients currentUser={user} adAccounts={adAccounts}
       clients={clients}
       setClients={(fn) => {
         const prev = clients;
