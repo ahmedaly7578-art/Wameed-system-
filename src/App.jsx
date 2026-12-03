@@ -2727,13 +2727,18 @@ const wrActive=rows=>(rows||[]).filter(r=>(+r.spend||0)||(+r.impressions||0)||(+
 const wrLoadScript=(src,key)=>window[key]?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement("script");sc.src=src;sc.onload=ok;sc.onerror=()=>no(new Error("تعذر تحميل المكتبة"));document.head.appendChild(sc);});
 const wrFileBase=r=>`weekly-${String(r.client_name||"client").replace(/[^\w\u0600-\u06FF]+/g,"_")}-${r.week_end}`;
 async function wrMakePDF(rep){
-  await wrLoadScript("https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js","html2pdf");
+  await wrLoadScript("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js","html2canvas");
+  await wrLoadScript("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js","jspdf");
   const f=document.createElement("iframe");f.style.cssText="position:fixed;left:-10000px;top:0;width:900px;height:1200px;border:0";document.body.appendChild(f);
   try{
     await new Promise(res=>{f.onload=res;f.srcdoc=wrBuildHTML(rep).replace("</head>",'<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap" rel="stylesheet"></head>');});
     try{await f.contentDocument.fonts.ready;}catch(e){}
-    await new Promise(r=>setTimeout(r,500));
-    await window.html2pdf().set({margin:[8,0,8,0],filename:wrFileBase(rep)+".pdf",image:{type:"jpeg",quality:0.95},html2canvas:{scale:2,useCORS:true,windowWidth:900},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:["css","legacy"],avoid:["tr","h3",".k"]}}).from(f.contentDocument.querySelector(".page")).save();
+    await new Promise(r=>setTimeout(r,800));
+    const el=f.contentDocument.querySelector(".page")||f.contentDocument.body;
+    const cv=await window.html2canvas(el,{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:900});
+    const pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4"});const pw=210,ph=297,pxH=Math.floor(cv.width*ph/pw);let n=0;
+    for(let y=0;y<cv.height;y+=pxH){const h=Math.min(pxH,cv.height-y);const c=document.createElement("canvas");c.width=cv.width;c.height=h;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,h);g.drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);if(n++)pdf.addPage();pdf.addImage(c.toDataURL("image/jpeg",0.92),"JPEG",0,0,pw,h*pw/cv.width);}
+    pdf.save(wrFileBase(rep)+".pdf");
   }finally{f.remove();}
 }
 async function wrMakePPTX(rep){
