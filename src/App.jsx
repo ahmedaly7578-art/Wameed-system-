@@ -2833,7 +2833,7 @@ async function wrDarkSlides(P,rep,B,wk){
     sl.addText(i?"ما تم عمله (تابع)":"ما تم عمله",{x:0,y:1.1,w:13.33,h:0.9,fontSize:40,bold:true,color:"FFFFFF",align:"center",valign:"middle",fontFace:"Arial",rtlMode:true});
     sl.addShape(P.ShapeType.rect,{x:5.07,y:2.02,w:1.6,h:0.07,fill:{color:PA},line:{color:PA,width:0}});
     sl.addShape(P.ShapeType.rect,{x:6.67,y:2.02,w:1.6,h:0.07,fill:{color:PB},line:{color:PB,width:0}});
-    const nm=wrTitle(rep.client_name);const nmLat=/^[\x00-\x7F]/.test(nm.trim());sl.addText(nm.split(/([\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+)*)/).filter(x=>x!=="").map(x=>({text:/[\u0600-\u06FF]/.test(x)?"\u200F"+x+"\u200F":"\u200E"+x+"\u200E",options:{rtlMode:false,lang:/[\u0600-\u06FF]/.test(x)?"ar-SA":"en-US"}})),{x:0.6,y:2.12,w:12.1,h:0.36,fontSize:16,bold:true,color:"FFFFFF",align:"center",valign:"middle",fontFace:"Arial"});sl.addText(`${wrDate(rep.week_start)} - ${wrDate(rep.week_end)}`,{x:0.6,y:2.47,w:12.1,h:0.3,fontSize:12,color:PB,align:"center",valign:"middle",fontFace:"Arial",rtlMode:false});
+    const nm=wrTitle(rep.client_name);const nmLat=/^[\x00-\x7F]/.test(nm.trim());sl.addText(nm,{x:0.6,y:2.12,w:12.1,h:0.36,fontSize:16,bold:false,color:"FFFFFF",align:"center",valign:"middle",fontFace:"Arial",rtlMode:!nmLat});sl.addText(`${wrDate(rep.week_start)} - ${wrDate(rep.week_end)}`,{x:0.6,y:2.47,w:12.1,h:0.3,fontSize:12,color:PB,align:"center",valign:"middle",fontFace:"Arial",rtlMode:false});
     (c.length?c.map(f=>f.text):["لا توجد متابعات مسجلة لهذا الأسبوع."]).forEach((t,k)=>{const y=2.85+k*1.05;
       sl.addShape(P.ShapeType.rect,{x:0.6,y,w:12.1,h:0.9,fill:{color:PCARD},line:{color:PBD,width:1}});
       sl.addShape(P.ShapeType.rect,{x:0.6,y,w:0.07,h:0.9,fill:{color:PB},line:{color:PB,width:0}});
