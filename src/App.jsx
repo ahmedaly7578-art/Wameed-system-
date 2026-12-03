@@ -2723,16 +2723,56 @@ const wrN=(v,d=0)=>v===null||v===undefined||!isFinite(v)?"—":Number(v).toLocal
 const wrDate=s=>s?String(s).slice(0,10).split("-").reverse().join("/"):"";
 function wrTotals(rows){const t={spend:0,impressions:0,clicks:0,purchases:0,revenue:0};rows.forEach(r=>{t.spend+=+r.spend||0;t.impressions+=+r.impressions||0;t.clicks+=+r.clicks||0;t.purchases+=+r.purchases||0;t.revenue+=+r.revenue||0;});return t;}
 function wrByCur(list){const m={};list.forEach(r=>{const k=r.currency||"—";(m[k]=m[k]||[]).push(r);});return m;}
+const wrActive=rows=>(rows||[]).filter(r=>(+r.spend||0)||(+r.impressions||0)||(+r.clicks||0)||(+r.purchases||0));
+const wrLoadScript=(src,key)=>window[key]?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement("script");sc.src=src;sc.onload=ok;sc.onerror=()=>no(new Error("تعذر تحميل المكتبة"));document.head.appendChild(sc);});
+const wrFileBase=r=>`weekly-${String(r.client_name||"client").replace(/[^\w\u0600-\u06FF]+/g,"_")}-${r.week_end}`;
+async function wrMakePDF(rep){
+  await wrLoadScript("https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js","html2pdf");
+  const f=document.createElement("iframe");f.style.cssText="position:fixed;left:-10000px;top:0;width:900px;height:1200px;border:0";document.body.appendChild(f);
+  try{
+    await new Promise(res=>{f.onload=res;f.srcdoc=wrBuildHTML(rep).replace("</head>",'<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap" rel="stylesheet"></head>');});
+    try{await f.contentDocument.fonts.ready;}catch(e){}
+    await new Promise(r=>setTimeout(r,500));
+    await window.html2pdf().set({margin:[8,0,8,0],filename:wrFileBase(rep)+".pdf",image:{type:"jpeg",quality:0.95},html2canvas:{scale:2,useCORS:true,windowWidth:900},jsPDF:{unit:"mm",format:"a4",orientation:"portrait"},pagebreak:{mode:["css","legacy"],avoid:["tr","h3",".k"]}}).from(f.contentDocument.querySelector(".page")).save();
+  }finally{f.remove();}
+}
+async function wrMakePPTX(rep){
+  await wrLoadScript("https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js","PptxGenJS");
+  const B=rep.company?BRANDS[rep.company]:null;const d=rep.data||{};
+  const hex=x=>((x||"").match(/#([0-9A-Fa-f]{6})/)||[])[1];
+  const bg=(B&&hex(B.bg))||"1F2937",ac=(B&&hex(B.accent))||"9CA3AF",fg=(B&&hex(B.fg))||"FFFFFF";
+  const P=new window.PptxGenJS();P.layout="LAYOUT_WIDE";P.rtlMode=true;
+  const camps=wrActive(d.campaigns),cur=wrByCur(camps);
+  const head=(sl,t)=>{sl.background={color:"FFFFFF"};sl.addShape(P.ShapeType.rect,{x:0,y:0,w:13.33,h:1.1,fill:{color:bg}});sl.addText(t,{x:0.5,y:0.15,w:12.3,h:0.8,fontSize:24,bold:true,color:fg,fontFace:"Arial",align:"right",rtlMode:true});sl.addShape(P.ShapeType.rect,{x:0,y:1.1,w:13.33,h:0.06,fill:{color:ac}});};
+  const s1=P.addSlide();s1.background={color:bg};
+  s1.addText(rep.client_name||"",{x:0.6,y:2.2,w:12.1,h:1.2,fontSize:44,bold:true,color:fg,fontFace:"Arial",align:"right",rtlMode:true});
+  s1.addText(`Weekly report · ${wrDate(rep.week_start)} - ${wrDate(rep.week_end)}`,{x:0.6,y:3.5,w:12.1,h:0.6,fontSize:20,color:ac,fontFace:"Arial",align:"right"});
+  s1.addText(B?B.en:"",{x:0.6,y:6.5,w:12.1,h:0.4,fontSize:12,color:ac,fontFace:"Arial",align:"right",charSpacing:3});
+  const cEntries=Object.entries(cur);
+  if(!cEntries.length){const sl=P.addSlide();head(sl,"Summary");sl.addText((d.accounts||[]).length?"No campaign numbers this week on the linked accounts.":"No ad account is linked to this client yet.",{x:0.6,y:2.5,w:12.1,h:1,fontSize:20,color:"6B7280",fontFace:"Arial",align:"right"});}
+  cEntries.forEach(([c,rows])=>{const t=wrTotals(rows);const sl=P.addSlide();head(sl,`Summary (${c})`);
+    const items=[["Spend",wrN(t.spend,2)+" "+c],["Impressions",wrN(t.impressions)],["Clicks",wrN(t.clicks)],["CTR",t.impressions>0?wrN(t.clicks/t.impressions*100,2)+"%":"-"],["Conversions",wrN(t.purchases)],["Conversion value",t.revenue>0?wrN(t.revenue,2)+" "+c:"-"],["ROAS",t.spend>0&&t.revenue>0?wrN(t.revenue/t.spend,2):"-"],["Cost per conversion",t.purchases>0?wrN(t.spend/t.purchases,2)+" "+c:"-"]];
+    items.forEach(([l,v],i)=>{const x=0.5+(i%4)*3.1,y=1.7+Math.floor(i/4)*2.1;sl.addShape(P.ShapeType.roundRect,{x,y,w:2.9,h:1.8,fill:{color:"F9FAFB"},line:{color:"E5E7EB",width:1},rectRadius:0.1});sl.addText(l,{x,y:y+0.2,w:2.9,h:0.4,fontSize:13,color:"6B7280",fontFace:"Arial",align:"center"});sl.addText(v,{x,y:y+0.7,w:2.9,h:0.8,fontSize:22,bold:true,color:"111827",fontFace:"Arial",align:"center"});});
+    const per=11;const hdr=["Campaign","Platform","Spend","Impr.","Clicks","Conversions","Conv. value","ROAS"].map(h=>({text:h,options:{bold:true,color:fg,fill:{color:bg},fontFace:"Arial",fontSize:11,align:"center"}}));
+    for(let i=0;i<rows.length;i+=per){const sl2=P.addSlide();head(sl2,`Campaigns (${c})${rows.length>per?` ${Math.floor(i/per)+1}/${Math.ceil(rows.length/per)}`:""}`);
+      const body=rows.slice(i,i+per).map(r=>[r.name||r.campaign_id,r.platform,wrN(r.spend,2),wrN(r.impressions),wrN(r.clicks),wrN(r.purchases),r.revenue?wrN(r.revenue,2):"-",r.spend>0&&r.revenue?wrN(r.revenue/r.spend,2):"-"].map((v,k)=>({text:String(v??""),options:{fontFace:"Arial",fontSize:11,color:"111827",align:k===0?"left":"center",border:{type:"solid",pt:0.5,color:"E5E7EB"}}})));
+      sl2.addTable([hdr,...body],{x:0.4,y:1.5,w:12.5,colW:[3.6,1.3,1.4,1.3,1.1,1.4,1.4,1.0],rowH:0.42});}
+  });
+  const fu=d.follow_ups||[],nt=d.notes||[],tk=d.tasks||[];
+  if(fu.length||nt.length||tk.length){const lines=[...fu.map(f=>`Follow-up ${wrDate(f.date)}${f.by?" ("+f.by+")":""}: ${f.text||""}`),...nt.map(f=>`Note ${wrDate(f.date)}: ${(f.title?f.title+" - ":"")+(f.content||"")}`),...tk.map(f=>`Task: ${f.title||""} (${f.status||""})`)];
+    for(let i=0;i<lines.length;i+=8){const sl=P.addSlide();head(sl,"Work done this week");sl.addText(lines.slice(i,i+8).map(t=>({text:t.slice(0,300),options:{bullet:true,breakLine:true}})),{x:0.6,y:1.5,w:12.1,h:5.5,fontSize:14,color:"111827",fontFace:"Arial",valign:"top",align:"right",rtlMode:true});}}
+  await P.writeFile({fileName:wrFileBase(rep)+".pptx"});
+}
 function wrBuildHTML(rep){
   const B=rep.company?BRANDS[rep.company]:null;const d=rep.data||{};
   const bg=B?B.bg:"linear-gradient(135deg,#374151,#1F2937)",ac=B?B.accent:"#9CA3AF",fg=B?B.fg:"#FFFFFF";
-  const camps=d.campaigns||[],daily=d.daily||[];
+  const camps=wrActive(d.campaigns),daily=d.daily||[];
   const cur=wrByCur(camps);
   const kpis=Object.entries(cur).map(([c,rows])=>{const t=wrTotals(rows);
-    const items=[["الإنفاق",wrN(t.spend,2)+" "+c],["الظهور",wrN(t.impressions)],["النقرات",wrN(t.clicks)],["CTR",t.impressions>0?wrN(t.clicks/t.impressions*100,2)+"%":"—"],["المبيعات (عدد)",wrN(t.purchases)],["قيمة المبيعات",wrN(t.revenue,2)+" "+c],["ROAS",t.spend>0?wrN(t.revenue/t.spend,2):"—"],["تكلفة الطلب",t.purchases>0?wrN(t.spend/t.purchases,2)+" "+c:"—"]];
+    const items=[["الإنفاق",wrN(t.spend,2)+" "+c],["الظهور",wrN(t.impressions)],["النقرات",wrN(t.clicks)],["CTR",t.impressions>0?wrN(t.clicks/t.impressions*100,2)+"%":"—"],["Conversions",wrN(t.purchases)],["قيمة المبيعات",wrN(t.revenue,2)+" "+c],["ROAS",t.spend>0?wrN(t.revenue/t.spend,2):"—"],["Cost per conversion",t.purchases>0?wrN(t.spend/t.purchases,2)+" "+c:"—"]];
     return `<h3>ملخص الأسبوع (${wrEsc(c)})</h3><div class="grid">${items.map(([l,v])=>`<div class="k"><div class="kl">${l}</div><div class="kv">${v}</div></div>`).join("")}</div>`;}).join("");
-  const campTbl=Object.entries(cur).map(([c,rows])=>`<h3>الحملات (${wrEsc(c)})</h3><table><tr><th>الحملة</th><th>المنصة</th><th>الحالة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>المبيعات</th><th>القيمة</th><th>ROAS</th></tr>${rows.map(r=>`<tr><td>${wrEsc(r.name||r.campaign_id)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.status||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td><td>${r.spend>0?wrN(r.revenue/r.spend,2):"—"}</td></tr>`).join("")}</table>`).join("");
-  const dayTbl=daily.length?`<h3>التفصيل اليومي</h3><table><tr><th>اليوم</th><th>المنصة</th><th>العملة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>المبيعات</th><th>القيمة</th></tr>${daily.map(r=>`<tr><td>${wrDate(r.date)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.currency||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td></tr>`).join("")}</table>`:"";
+  const campTbl=Object.entries(cur).map(([c,rows])=>`<h3>الحملات (${wrEsc(c)})</h3><table><tr><th>الحملة</th><th>المنصة</th><th>الحالة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>Conversions</th><th>القيمة</th><th>ROAS</th></tr>${rows.map(r=>`<tr><td>${wrEsc(r.name||r.campaign_id)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.status||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td><td>${r.spend>0?wrN(r.revenue/r.spend,2):"—"}</td></tr>`).join("")}</table>`).join("");
+  const dayTbl=daily.length?`<h3>التفصيل اليومي</h3><table><tr><th>اليوم</th><th>المنصة</th><th>العملة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>Conversions</th><th>القيمة</th></tr>${daily.map(r=>`<tr><td>${wrDate(r.date)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.currency||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td></tr>`).join("")}</table>`:"";
   const fu=(d.follow_ups||[]),nt=(d.notes||[]),tk=(d.tasks||[]);
   const work=(fu.length||nt.length||tk.length)?`<h3>ما تم للعميل هذا الأسبوع</h3><ul>${fu.map(f=>`<li><b>متابعة ${wrDate(f.date)}</b>${f.by?" ("+wrEsc(f.by)+")":""}: ${wrEsc(f.text)}${(f.images||[]).length?'<div class="imgs">'+f.images.filter(x=>/^data:image\//.test(x)).map(x=>'<img src="'+x+'" alt="">').join("")+'</div>':""}</li>`).join("")}${nt.map(f=>`<li><b>ملاحظة ${wrDate(f.date)}</b>${f.by?" ("+wrEsc(f.by)+")":""}: ${wrEsc((f.title?f.title+" - ":"")+(f.content||""))}</li>`).join("")}${tk.map(f=>`<li><b>مهمة</b>: ${wrEsc(f.title)} (${wrEsc(f.status||"")}${f.to?" - "+wrEsc(f.to):""})</li>`).join("")}</ul>`:`<h3>ما تم للعميل هذا الأسبوع</h3><p class="mut">لا توجد متابعات أو ملاحظات مسجلة لهذا الأسبوع.</p>`;
   const none=camps.length?"":`<h3>أرقام الحملات</h3><p class="mut">${(d.accounts||[]).length?"لا توجد أرقام حملات لهذا الأسبوع على الحسابات المربوطة.":"لا يوجد حساب إعلاني مربوط بهذا العميل بعد."}</p>`;
@@ -2755,9 +2795,10 @@ function WeeklyReports({currentUser}){
   useEffect(()=>{init();},[]);
   const generate=async()=>{setMsg("...جاري التوليد");try{const j=await wrCall({action:"generate"});flash(`✅ اتولّد ${j.generated} تقرير`);await init(j.week_end);}catch(e){flash("❌ "+(e.message||e));}};
   const download=(r)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([wrBuildHTML(r)],{type:"text/html;charset=utf-8"}));a.download=`weekly-${r.client_name.replace(/[^\w\u0600-\u06FF]+/g,"_")}-${r.week_end}.html`;a.click();};
-  const printPDF=(r)=>{const w=window.open("","_blank");if(!w){flash("اسمح بالنوافذ المنبثقة");return;}w.document.write(wrBuildHTML(r));w.document.close();setTimeout(()=>w.print(),600);};
-  const waText=(r)=>{const t=wrTotals(r.data.campaigns||[]);const cur=(r.data.campaigns||[])[0]?.currency||"";return `التقرير الأسبوعي - ${r.client_name}\n${wrDate(r.week_start)} إلى ${wrDate(r.week_end)}\n`+(r.data.campaigns&&r.data.campaigns.length?`الإنفاق: ${wrN(t.spend,2)} ${cur}\nالمبيعات: ${wrN(t.purchases)}\nقيمة المبيعات: ${wrN(t.revenue,2)} ${cur}\n`:"")+`التفاصيل في ملف التقرير المرفق.`;};
-  const csvAll=()=>{const esc=v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};const h=["العميل","الشركة","Media Buyer","Social","Account Manager","المنصة","الحملة","العملة","الإنفاق","الظهور","النقرات","المبيعات","القيمة","عدد المتابعات"];const out=[];shown.forEach(r=>{const cs=r.data.campaigns||[];if(!cs.length)out.push([r.client_name,r.company||"",r.mb||"",r.sm||"",r.am||"","","","","","","","","",(r.data.follow_ups||[]).length]);cs.forEach(c=>out.push([r.client_name,r.company||"",r.mb||"",r.sm||"",r.am||"",c.platform,c.name,c.currency,c.spend,c.impressions,c.clicks,c.purchases,c.revenue,(r.data.follow_ups||[]).length]));});
+  const printPDF=async(r)=>{flash("...جاري تجهيز الـ PDF");try{await wrMakePDF(r);flash("✅ تم تنزيل الـ PDF");}catch(e){flash("❌ تعذر إنشاء الـ PDF: "+(e.message||e));}};
+  const makePPT=async(r)=>{flash("...جاري تجهيز الـ PowerPoint");try{await wrMakePPTX(r);flash("✅ تم تنزيل الـ PowerPoint");}catch(e){flash("❌ تعذر إنشاء الـ PowerPoint: "+(e.message||e));}};
+  const waText=(r)=>{const t=wrTotals(wrActive(r.data.campaigns));const cur=wrActive(r.data.campaigns)[0]?.currency||"";return `التقرير الأسبوعي - ${r.client_name}\n${wrDate(r.week_start)} إلى ${wrDate(r.week_end)}\n`+(wrActive(r.data.campaigns).length?`الإنفاق: ${wrN(t.spend,2)} ${cur}\nConversions: ${wrN(t.purchases)}\nقيمة المبيعات: ${wrN(t.revenue,2)} ${cur}\n`:"")+`التفاصيل في ملف التقرير المرفق.`;};
+  const csvAll=()=>{const esc=v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};const h=["العميل","الشركة","Media Buyer","Social","Account Manager","المنصة","الحملة","العملة","الإنفاق","الظهور","النقرات","Conversions","القيمة","عدد المتابعات"];const out=[];shown.forEach(r=>{const cs=wrActive(r.data.campaigns);if(!cs.length)out.push([r.client_name,r.company||"",r.mb||"",r.sm||"",r.am||"","","","","","","","","",(r.data.follow_ups||[]).length]);cs.forEach(c=>out.push([r.client_name,r.company||"",r.mb||"",r.sm||"",r.am||"",c.platform,c.name,c.currency,c.spend,c.impressions,c.clicks,c.purchases,c.revenue,(r.data.follow_ups||[]).length]));});
     const csv="\uFEFF"+[h,...out].map(r=>r.map(esc).join(",")).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));a.download=`weekly-reports-${we}.csv`;a.click();};
   const staffNames=useMemo(()=>{const s=new Set();rows.forEach(r=>[r.mb,r.sm,r.am].forEach(n=>n&&s.add(n)));return [...s].sort();},[rows]);
   const shown=rows.filter(r=>(!q||r.client_name.toLowerCase().includes(q.toLowerCase()))&&(!staff||[r.mb,r.sm,r.am].includes(staff)));
@@ -2780,7 +2821,7 @@ function WeeklyReports({currentUser}){
           {admin&&<select value={staff} onChange={e=>setStaff(e.target.value)} style={{padding:"9px 12px",borderRadius:10,background:C.bgCard,border:`1px solid ${C.border}`,color:C.textS,fontFamily:"Cairo",fontSize:13}}><option value="">كل الفريق</option>{staffNames.map(n=><option key={n} value={n}>{n}</option>)}</select>}
           <span style={{color:C.textS,fontSize:12}}>{shown.length} تقرير{!admin?" (عملاءك بس)":""}</span></div>}
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(330px,1fr))",gap:12}}>
-          {shown.map(r=>{const B=r.company?BRANDS[r.company]:null;const cs=r.data.campaigns||[];const cur=wrByCur(cs);return(
+          {shown.map(r=>{const B=r.company?BRANDS[r.company]:null;const cs=wrActive(r.data.campaigns);const cur=wrByCur(cs);return(
             <Card key={r.id} s={{padding:0,overflow:"hidden"}}>
               <div style={{background:B?B.bg:"linear-gradient(135deg,#374151,#1F2937)",padding:"10px 14px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
                 <div style={{color:B?B.fg:"#fff",fontWeight:800,fontSize:13}}>{r.client_name}</div>
@@ -2794,6 +2835,7 @@ function WeeklyReports({currentUser}){
                   <button style={btn} onClick={()=>setView(r)}>👁 عرض</button>
                   <button style={btn} onClick={()=>download(r)}>⬇️ تحميل</button>
                   <button style={btn} onClick={()=>printPDF(r)}>🖨 PDF</button>
+                  <button style={btn} onClick={()=>makePPT(r)}>📊 PPT</button>
                   <a style={{...btn,textDecoration:"none"}} target="_blank" rel="noreferrer" href={"https://wa.me/?text="+encodeURIComponent(waText(r))}>💬 واتساب</a>
                 </div>
               </div>
@@ -2802,7 +2844,7 @@ function WeeklyReports({currentUser}){
       </div>
       {view&&<div onClick={()=>setView(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:9998,display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
         <div onClick={e=>e.stopPropagation()} style={{width:"min(940px,100%)",height:"90vh",background:"#fff",borderRadius:14,overflow:"hidden",display:"flex",flexDirection:"column"}}>
-          <div style={{display:"flex",gap:8,padding:"8px 12px",background:C.bgModal}}><button style={btn} onClick={()=>download(view)}>⬇️ تحميل</button><button style={btn} onClick={()=>printPDF(view)}>🖨 PDF</button><button style={{...btn,marginRight:"auto"}} onClick={()=>setView(null)}>✕ إغلاق</button></div>
+          <div style={{display:"flex",gap:8,padding:"8px 12px",background:C.bgModal}}><button style={btn} onClick={()=>download(view)}>⬇️ تحميل</button><button style={btn} onClick={()=>printPDF(view)}>🖨 PDF</button><button style={btn} onClick={()=>makePPT(view)}>📊 PPT</button><button style={{...btn,marginRight:"auto"}} onClick={()=>setView(null)}>✕ إغلاق</button></div>
           <iframe title="report" srcDoc={wrBuildHTML(view)} style={{flex:1,border:"none",width:"100%"}}/>
         </div></div>}
     </div>
