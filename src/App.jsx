@@ -1425,6 +1425,7 @@ function ClientDetail({currentUser,c,users,clients,onBack,notes,setNotes,satisfa
 // ─── Daily client report (Snapchat) ──────────────────────────────────────────
 const SNAP_DAILY_URL = "https://jokdohhukkbrergfauwc.supabase.co/functions/v1/snap-daily";
 const TIKTOK_URL = "https://jokdohhukkbrergfauwc.supabase.co/functions/v1/tiktok-reports";
+const META_DAILY_URL = "https://jokdohhukkbrergfauwc.supabase.co/functions/v1/meta-daily";
 const COMPANIES = [
   {v:"wameed",l:"وميض Wameed"},
   {v:"imdad",l:"إمداد Imdad"},
@@ -1570,17 +1571,18 @@ function DailyReport({clients,currentUser}){
   const [cid,setCid]=useState("");
   const [from,setFrom]=useState(iso(new Date(Date.now()-3*86400000)));
   const [to,setTo]=useState(iso(new Date(Date.now()-86400000)));
-  const [data,setData]=useState(null);const [tdata,setTdata]=useState(null);const [err,setErr]=useState("");const [busy,setBusy]=useState(false);
+  const [data,setData]=useState(null);const [tdata,setTdata]=useState(null);const [mdata,setMdata]=useState(null);const [err,setErr]=useState("");const [busy,setBusy]=useState(false);
   const [msg,setMsg]=useState("");
   const ref=useRef(null);
   const load=async()=>{
-    if(!cid)return;setBusy(true);setErr("");setData(null);setTdata(null);
+    if(!cid)return;setBusy(true);setErr("");setData(null);setTdata(null);setMdata(null);
     try{
       const trP=wmAuthFetch(`${TIKTOK_URL}?mode=report&clientId=${cid}&from=${from}&to=${to}`).then(async r=>r.ok?await r.json():null).catch(()=>null);
+      const mrP=wmAuthFetch(`${META_DAILY_URL}?mode=report&clientId=${cid}&from=${from}&to=${to}`).then(async r=>r.ok?await r.json():null).catch(()=>null);
       const r=await wmAuthFetch(`${SNAP_DAILY_URL}?mode=report&clientId=${cid}&from=${from}&to=${to}`);
       const j=await r.json();
       if(!r.ok)setErr(r.status===403?"You do not have access to this client":"Could not load the report");else setData(j);
-      setTdata(await trP);
+      setTdata(await trP);setMdata(await mrP);
     }catch(e){setErr("Could not load the report");}
     setBusy(false);
   };
@@ -1644,6 +1646,11 @@ function DailyReport({clients,currentUser}){
   const tCampaigns=(rows)=>{const m={};rows.forEach(r=>{const k=r.campaign_id||r.campaign_name;(m[k]=m[k]||{name:r.campaign_name||r.campaign_id,rows:[]}).rows.push(r);});
     return Object.values(m).map(c=>({name:c.name,days:new Set(c.rows.map(r=>r.stat_date)).size,rows:c.rows})).sort((a,b)=>tAgg(b.rows)[0][1]-tAgg(a.rows)[0][1]);};
   const tCell=(v,d,suf)=>v===null||v===undefined?"—":fmtN(v,d)+(suf||"");
+  const mAccounts=mdata?.accounts||[];
+  const mByCur={};
+  mAccounts.forEach(a=>{const c=a.currency||"Unknown currency";(mByCur[c]=mByCur[c]||[]).push(...a.rows);});
+  const mAgg=(rows)=>{const base=tAgg(rows);const ms=rows.reduce((t,r)=>t+(num(r.metrics,"conversion_messages")||0),0);const sp=rows.reduce((t,r)=>t+(num(r.metrics,"spend")||0),0);
+    if(ms>0)base.push(["Messages",ms],["Cost / message",sp>0?sp/ms:null,2]);return base;};
   const exportPptx=async()=>{
     if(!data)return;setMsg("Preparing PowerPoint...");
     try{
@@ -1674,9 +1681,23 @@ function DailyReport({clients,currentUser}){
           const body=cs.map(c=>[c.name,...cols.map(k=>cell(c.m[k]))].map(t=>({text:String(t),options:{color:fg}})));
           sl.addTable([hd,...body],{x:0.6,y:1.1,w:12,fontSize:10,border:{type:"solid",color:ac,pt:0.5}});}
       });
+      Object.entries(mByCur).forEach(([cur,rows])=>{
+        const agg=mAgg(rows);const slM=pp.addSlide();slM.background={color:bg};
+        slM.addText("Meta totals ("+cur+")",{x:0.6,y:0.4,w:12,h:0.7,fontSize:26,bold:true,color:ac});
+        agg.forEach((it,i)=>{const x=0.6+(i%4)*3.1,y=1.5+Math.floor(i/4)*1.9;
+          slM.addShape(pp.ShapeType.roundRect,{x,y,w:2.9,h:1.6,fill:{color:ac,transparency:85},line:{color:ac,width:1}});
+          slM.addText(it[0],{x,y:y+0.1,w:2.9,h:0.5,fontSize:13,color:fg,align:"center"});
+          slM.addText(tCell(it[1],it[2],it[3]),{x,y:y+0.7,w:2.9,h:0.7,fontSize:24,bold:true,color:fg,align:"center"});});
+        const cs=tCampaigns(rows).slice(0,12);
+        if(cs.length){const anyMsg=cs.some(c=>c.rows.reduce((t,r)=>t+(num(r.metrics,"conversion_messages")||0),0)>0);const slC=pp.addSlide();slC.background={color:bg};
+          slC.addText("Meta campaigns ("+cur+")",{x:0.6,y:0.3,w:12,h:0.6,fontSize:22,bold:true,color:ac});
+          const hd=["Campaign","Spend","Impressions","Clicks","CTR","Purchases","Revenue","ROAS","Cost / purchase",...(anyMsg?["Messages","Cost / message"]:[])].map(t=>({text:t,options:{bold:true,color:bg,fill:{color:ac}}}));
+          const body=cs.map(c=>{const ms=c.rows.reduce((t,r)=>t+(num(r.metrics,"conversion_messages")||0),0);const sp2=c.rows.reduce((t,r)=>t+(num(r.metrics,"spend")||0),0);return [c.name,...tAgg(c.rows).map(([l,v,d,suf])=>tCell(v,d,suf)),...(anyMsg?[ms>0?tCell(ms):"—",ms>0?tCell(sp2/ms,2):"—"]:[])].map(t=>({text:String(t),options:{color:fg}}));});
+          slC.addTable([hd,...body],{x:0.6,y:1.1,w:12,fontSize:10,border:{type:"solid",color:ac,pt:0.5}});}
+      });
       const sp=pp.addSlide();sp.background={color:bg};
       sp.addText("Platform connection status",{x:0.6,y:0.4,w:12,h:0.7,fontSize:26,bold:true,color:ac});
-      [["Snapchat",accounts.length?"Connected: real numbers from Snapchat":"No account linked"],["Meta","Not connected to reports yet"],["TikTok",tAccounts.length?"Connected: numbers from TikTok Ads Manager email reports":"No account linked"]].forEach(([a,b],i)=>sp.addText(a+": "+b,{x:0.6,y:1.5+i*0.9,w:12,h:0.7,fontSize:20,color:fg}));
+      [["Snapchat",accounts.length?"Connected: real numbers from Snapchat":"No account linked"],["Meta",mAccounts.length?"Connected: real numbers from Meta":"No account linked"],["TikTok",tAccounts.length?"Connected: numbers from TikTok Ads Manager email reports":"No account linked"]].forEach(([a,b],i)=>sp.addText(a+": "+b,{x:0.6,y:1.5+i*0.9,w:12,h:0.7,fontSize:20,color:fg}));
       await pp.writeFile({fileName:`report-${nm}-${to}.pptx`});setMsg("");
     }catch(e){setMsg("PowerPoint export failed");}
   };
@@ -1684,7 +1705,7 @@ function DailyReport({clients,currentUser}){
   const td={padding:"8px 10px",textAlign:"left",fontSize:12,whiteSpace:"nowrap",borderBottom:"1px solid rgba(255,255,255,0.04)"};
   return(
     <div>
-      <TB title="Client Reports 🗓️" sub="Daily Snapchat and TikTok numbers per client. Snapchat refreshes automatically at 8:30 AM Cairo time; TikTok arrives from TikTok Ads Manager's scheduled email report. Use the period buttons for weekly and monthly views."/>
+      <TB title="Client Reports 🗓️" sub="Daily Snapchat, Meta and TikTok numbers per client. Snapchat refreshes automatically at 8:30 AM Cairo time; Meta syncs automatically twice a day; TikTok arrives from TikTok Ads Manager's scheduled email report. Use the period buttons for weekly and monthly views."/>
       <div className="wm-page" style={{padding:"0 32px 40px"}}>
       {isAdmin&&<div style={{marginBottom:12}}><button onClick={refresh} style={{padding:"8px 14px",background:`${C.purple}22`,border:`1px solid ${C.purple}44`,borderRadius:10,color:C.purple,fontFamily:"Cairo",fontSize:12,cursor:"pointer"}}>🔄 Refresh accounts from Snapchat</button></div>}
       {msg&&<div style={{color:C.orange,fontSize:12,marginBottom:10}}>{msg}</div>}
@@ -1821,9 +1842,59 @@ function DailyReport({clients,currentUser}){
             </div>
           </div>
           )}
+          {mAccounts.length>0&&(
+          <div style={{marginTop:16,borderRadius:16,overflow:"hidden",border:`1px solid ${C.border}`,background:C.bgCard,direction:"ltr",textAlign:"left"}}>
+            <div style={{background:"#0B1B44",padding:"18px 26px",display:"flex",justifyContent:"space-between",alignItems:"center",gap:16,flexWrap:"wrap"}}>
+              <div style={{color:"#F3F4F6",fontSize:20,fontWeight:900}}>📘 Meta</div>
+              <div style={{color:"#9CA3AF",fontSize:12}}>{from} to {to} · source: Meta daily sync</div>
+            </div>
+            <div style={{padding:"20px 26px"}}>
+              {Object.entries(mByCur).map(([cur,rows])=>{const tcs=tCampaigns(rows);const anyMsg=tcs.some(c=>c.rows.reduce((t,r)=>t+(num(r.metrics,"conversion_messages")||0),0)>0);return(
+                <div key={cur} style={{marginBottom:26}}>
+                  <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}><div style={{color:C.text,fontSize:15,fontWeight:800}}>Totals in {cur}</div><span style={{fontSize:10,padding:"2px 8px",borderRadius:20,background:"rgba(255,255,255,0.07)",color:C.textS}}>{tcs.length} campaigns</span></div>
+                  <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(150px,1fr))",gap:8}}>
+                    {mAgg(rows).map(([l,v,d,suf])=>(
+                      <div key={l} style={{background:"rgba(255,255,255,0.04)",border:`1px solid ${C.border}`,borderRadius:10,padding:"10px 12px"}}>
+                        <div style={{color:C.textS,fontSize:11}}>{l}</div>
+                        <div style={{color:C.text,fontSize:18,fontWeight:800,marginTop:2}}>{tCell(v,d,suf)}</div>
+                      </div>))}
+                  </div>
+                  {tcs.length>0&&<div style={{marginTop:16}}>
+                    <div style={{color:C.textS,fontSize:11,letterSpacing:1.5,textTransform:"uppercase",fontWeight:700,marginBottom:8}}>By campaign (period total)</div>
+                    <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse"}}>
+                      <thead><tr>{["Campaign","Days","Spend","Impressions","Clicks","CTR","Purchases","Revenue","ROAS","Cost / purchase",...(anyMsg?["Messages","Cost / message"]:[])].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead>
+                      <tbody>{tcs.map((c,i)=>{const ag=tAgg(c.rows);const ms=c.rows.reduce((t,r)=>t+(num(r.metrics,"conversion_messages")||0),0);const sp2=c.rows.reduce((t,r)=>t+(num(r.metrics,"spend")||0),0);return <tr key={i} style={{color:C.text}}>
+                        <td style={{...td,maxWidth:260,overflow:"hidden",textOverflow:"ellipsis"}}>{c.name}</td><td style={td}>{c.days}</td>
+                        {ag.map(([l,v,d,suf])=><td key={l} style={td}>{tCell(v,d,suf)}</td>)}
+                        {anyMsg&&<><td style={td}>{ms>0?tCell(ms):"—"}</td><td style={td}>{ms>0?tCell(sp2/ms,2):"—"}</td></>}
+                      </tr>;})}</tbody>
+                    </table></div>
+                  </div>}
+                </div>);})}
+              {mAccounts.filter(a=>a.rows.length).map(a=>(
+                <div key={a.id} style={{marginBottom:16}}>
+                  <div style={{color:C.textS,fontSize:11,letterSpacing:1.5,textTransform:"uppercase",fontWeight:700,marginBottom:6}}>Daily detail: {a.name} ({a.currency||"unknown currency"})</div>
+                  <div style={{overflowX:"auto"}}><table style={{width:"100%",borderCollapse:"collapse"}}>
+                    <thead><tr>{["Date","Campaign","Spend","Impressions","Clicks","CTR","Purchases","Revenue","ROAS","Messages"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead>
+                    <tbody>{a.rows.slice().sort((x,y)=>x.stat_date<y.stat_date?1:-1).map((r,i)=>{
+                      const sp=num(r.metrics,"spend"),im=num(r.metrics,"impressions"),cl=num(r.metrics,"clicks"),pu=num(r.metrics,"conversion_purchases"),pv=num(r.metrics,"conversion_purchases_value"),ms=num(r.metrics,"conversion_messages");
+                      return <tr key={i} style={{color:C.text}}>
+                        <td style={td}>{r.stat_date}</td><td style={{...td,maxWidth:240,overflow:"hidden",textOverflow:"ellipsis"}}>{r.campaign_name||r.campaign_id}</td>
+                        <td style={td}>{fmtN(sp,2)}</td><td style={td}>{fmtN(im)}</td><td style={td}>{fmtN(cl)}</td><td style={td}>{ratio(cl,im,100)===null?"—":fmtN(ratio(cl,im,100),2)+"%"}</td>
+                        <td style={td}>{fmtN(pu)}</td><td style={td}>{fmtN(pv,2)}</td><td style={td}>{fmtN(ratio(pv,sp),2)}</td>
+                        <td style={td}>{ms>0?fmtN(ms):"—"}</td></tr>;})}</tbody>
+                  </table></div>
+                </div>
+              ))}
+              <div style={{color:"rgba(255,255,255,0.7)",fontSize:12,lineHeight:1.8,marginTop:10,borderTop:`1px solid ${C.border}`,paddingTop:10}}>
+                Numbers come from Meta (Facebook/Instagram) through the automatic daily sync.{mdata?.fetched?` Last synced: ${new Date(mdata.fetched).toLocaleString("en-GB",{timeZone:"Africa/Cairo"})} (Cairo time).`:""}
+              </div>
+            </div>
+          </div>
+          )}
           <div style={{marginTop:12,display:"flex",gap:8,flexWrap:"wrap",direction:"ltr"}}><Btn onClick={exportPng}>⬇️ Export image</Btn><Btn onClick={exportPptx}>⬇️ Export PowerPoint</Btn></div>
           <div style={{marginTop:14,display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:10,direction:"ltr",textAlign:"left"}}>
-            {[["Meta","Not connected to client reports yet. Numbers will appear here once the account is linked and syncing."],...(tAccounts.length?[]:[["TikTok","No TikTok ad account is linked to this client yet. Once linked, numbers from TikTok Ads Manager's daily email report appear above."]])].map(([n,t])=>(
+            {[...(mAccounts.length?[]:[["Meta","No Meta ad account is linked to this client yet. Once linked, Meta numbers from the daily sync appear above."]]),...(tAccounts.length?[]:[["TikTok","No TikTok ad account is linked to this client yet. Once linked, numbers from TikTok Ads Manager's daily email report appear above."]])].map(([n,t])=>(
               <div key={n} style={{background:"rgba(255,255,255,0.03)",border:`1px dashed ${C.border}`,borderRadius:10,padding:"12px 14px"}}><div style={{color:C.text,fontWeight:800,fontSize:13}}>{n}</div><div style={{color:C.textS,fontSize:12,marginTop:4}}>{t}</div></div>))}
           </div>
         </div>
@@ -2746,8 +2817,9 @@ const WR_API="https://jokdohhukkbrergfauwc.supabase.co/functions/v1/weekly-repor
 const wrCall=async(body)=>{const r=await wmAuthFetch(WR_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||("http "+r.status));return j;};
 const wrEsc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const wrN=(v,d=0)=>v===null||v===undefined||!isFinite(v)?"—":Number(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const wrNf=v=>{const n=+v||0;return wrN(n,n%1===0?0:1)};
 const wrDate=s=>s?String(s).slice(0,10).split("-").reverse().join("/"):"";
-function wrTotals(rows){const t={spend:0,impressions:0,clicks:0,purchases:0,revenue:0};rows.forEach(r=>{t.spend+=+r.spend||0;t.impressions+=+r.impressions||0;t.clicks+=+r.clicks||0;t.purchases+=+r.purchases||0;t.revenue+=+r.revenue||0;});return t;}
+function wrTotals(rows){const t={spend:0,impressions:0,clicks:0,purchases:0,revenue:0,messages:0};rows.forEach(r=>{t.spend+=+r.spend||0;t.impressions+=+r.impressions||0;t.clicks+=+r.clicks||0;t.purchases+=+r.purchases||0;t.revenue+=+r.revenue||0;t.messages+=+r.messages||0;});return t;}
 function wrByCur(list){const m={};list.forEach(r=>{const k=r.currency||"—";(m[k]=m[k]||[]).push(r);});return m;}
 const wrActive=rows=>(rows||[]).filter(r=>(+r.spend||0)||(+r.impressions||0)||(+r.clicks||0)||(+r.purchases||0));
 const wrLoadScript=(src,key)=>window[key]?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement("script");sc.src=src;sc.onload=ok;sc.onerror=()=>no(new Error("تعذر تحميل المكتبة"));document.head.appendChild(sc);});
@@ -2922,12 +2994,12 @@ async function wrMakePPTX(rep){
   s1.addText(B?B.en:"",{x:0.6,y:6.5,w:12.1,h:0.4,fontSize:12,color:ac,fontFace:"Arial",align:"right",charSpacing:3});
   const cEntries=Object.entries(cur);
     cEntries.forEach(([c,rows])=>{const t=wrTotals(rows);const sl=P.addSlide();head(sl,`Summary (${c})`);
-    const items=[["Spend",wrN(t.spend,2)+" "+c],["Impressions",wrN(t.impressions)],["Clicks",wrN(t.clicks)],["CTR",t.impressions>0?wrN(t.clicks/t.impressions*100,2)+"%":"-"],["Conversions",wrN(t.purchases)],["Conversion value",t.revenue>0?wrN(t.revenue,2)+" "+c:"-"],["ROAS",t.spend>0&&t.revenue>0?wrN(t.revenue/t.spend,2):"-"],["Cost per conversion",t.purchases>0?wrN(t.spend/t.purchases,2)+" "+c:"-"]];
+    const items=[["Spend",wrN(t.spend,2)+" "+c],["Impressions",wrN(t.impressions)],["Clicks",wrN(t.clicks)],["CTR",t.impressions>0?wrN(t.clicks/t.impressions*100,2)+"%":"-"],["Conversions",wrNf(t.purchases)],["Conversion value",t.revenue>0?wrN(t.revenue,2)+" "+c:"-"],["ROAS",t.spend>0&&t.revenue>0?wrN(t.revenue/t.spend,2):"-"],["Cost per conversion",t.purchases>0?wrN(t.spend/t.purchases,2)+" "+c:"-"]];if(t.messages>0)items.push(["Messages",wrNf(t.messages)],["Cost per message",t.spend>0?wrN(t.spend/t.messages,2)+" "+c:"-"]);
     items.forEach(([l,v],i)=>{const x=0.5+(i%4)*3.1,y=1.7+Math.floor(i/4)*2.1;sl.addShape(P.ShapeType.roundRect,{x,y,w:2.9,h:1.8,fill:{color:"F9FAFB"},line:{color:"E5E7EB",width:1},rectRadius:0.1});sl.addText(l,{x,y:y+0.2,w:2.9,h:0.4,fontSize:13,color:"6B7280",fontFace:"Arial",align:"center"});sl.addText(v,{x,y:y+0.7,w:2.9,h:0.8,fontSize:22,bold:true,color:"111827",fontFace:"Arial",align:"center"});});
-    const per=11;const hdr=["Campaign","Platform","Spend","Impr.","Clicks","Conversions","Conv. value","ROAS"].map(h=>({text:h,options:{bold:true,color:fg,fill:{color:bg},fontFace:"Arial",fontSize:11,align:"center"}}));
+    const per=11;const hmT=rows.some(r=>(+r.messages||0)>0);const hdr=["Campaign","Platform","Spend","Impr.","Clicks","Conversions","Conv. value","ROAS"].concat(hmT?["Messages","Cost/msg"]:[]).map(h=>({text:h,options:{bold:true,color:fg,fill:{color:bg},fontFace:"Arial",fontSize:11,align:"center"}}));
     for(let i=0;i<rows.length;i+=per){const sl2=P.addSlide();head(sl2,`Campaigns (${c})${rows.length>per?` ${Math.floor(i/per)+1}/${Math.ceil(rows.length/per)}`:""}`);
-      const body=rows.slice(i,i+per).map(r=>[r.name||r.campaign_id,r.platform,wrN(r.spend,2),wrN(r.impressions),wrN(r.clicks),wrN(r.purchases),r.revenue?wrN(r.revenue,2):"-",r.spend>0&&r.revenue?wrN(r.revenue/r.spend,2):"-"].map((v,k)=>({text:String(v??""),options:{fontFace:"Arial",fontSize:11,color:"111827",align:k===0?"left":"center",border:{type:"solid",pt:0.5,color:"E5E7EB"}}})));
-      sl2.addTable([hdr,...body],{x:0.4,y:1.5,w:12.5,colW:[3.6,1.3,1.4,1.3,1.1,1.4,1.4,1.0],rowH:0.42});}
+      const body=rows.slice(i,i+per).map(r=>[r.name||r.campaign_id,r.platform,wrN(r.spend,2),wrN(r.impressions),wrN(r.clicks),wrNf(r.purchases),r.revenue?wrN(r.revenue,2):"-",r.spend>0&&r.revenue?wrN(r.revenue/r.spend,2):"-"].concat(hmT?[(+r.messages||0)>0?wrNf(r.messages):"",(+r.messages||0)>0?wrN(r.spend/r.messages,2):""]:[]).map((v,k)=>({text:String(v??""),options:{fontFace:"Arial",fontSize:11,color:"111827",align:k===0?"left":"center",border:{type:"solid",pt:0.5,color:"E5E7EB"}}})));
+      sl2.addTable([hdr,...body],{x:0.4,y:1.5,w:12.5,colW:hmT?[3.2,1.1,1.2,1.1,1.0,1.2,1.2,0.9,1.0,1.0]:[3.6,1.3,1.4,1.3,1.1,1.4,1.4,1.0],rowH:0.42});}
   });
   const wk=wrWork(d);
   if(!camps.length){await wrDarkSlides(P,rep,B,wk);}else if(wk.length){const lines=wk.map(x=>x.text);
@@ -3004,10 +3076,10 @@ function wrBuildHTML(rep){
   const camps=wrActive(d.campaigns),daily=d.daily||[];
   const cur=wrByCur(camps);
   const kpis=Object.entries(cur).map(([c,rows])=>{const t=wrTotals(rows);
-    const items=[["الإنفاق",wrN(t.spend,2)+" "+c],["الظهور",wrN(t.impressions)],["النقرات",wrN(t.clicks)],["CTR",t.impressions>0?wrN(t.clicks/t.impressions*100,2)+"%":"—"],["Conversions",wrN(t.purchases)],["قيمة المبيعات",wrN(t.revenue,2)+" "+c],["ROAS",t.spend>0?wrN(t.revenue/t.spend,2):"—"],["Cost per conversion",t.purchases>0?wrN(t.spend/t.purchases,2)+" "+c:"—"]];
+    const items=[["الإنفاق",wrN(t.spend,2)+" "+c],["الظهور",wrN(t.impressions)],["النقرات",wrN(t.clicks)],["CTR",t.impressions>0?wrN(t.clicks/t.impressions*100,2)+"%":"—"],["Conversions",wrNf(t.purchases)],["قيمة المبيعات",wrN(t.revenue,2)+" "+c],["ROAS",t.spend>0?wrN(t.revenue/t.spend,2):"—"],["Cost per conversion",t.purchases>0?wrN(t.spend/t.purchases,2)+" "+c:"—"]];if(t.messages>0)items.push(["الرسائل",wrNf(t.messages)],["تكلفة الرسالة",t.spend>0?wrN(t.spend/t.messages,2)+" "+c:"—"]);
     return `<h3>ملخص الأسبوع (${wrEsc(c)})</h3><div class="grid">${items.map(([l,v])=>`<div class="k"><div class="kl">${l}</div><div class="kv">${v}</div></div>`).join("")}</div>`;}).join("");
-  const campTbl=Object.entries(cur).map(([c,rows])=>`<h3>الحملات (${wrEsc(c)})</h3><table><tr><th>الحملة</th><th>المنصة</th><th>الحالة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>Conversions</th><th>القيمة</th><th>ROAS</th></tr>${rows.map(r=>`<tr><td>${wrEsc(r.name||r.campaign_id)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.status||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td><td>${r.spend>0?wrN(r.revenue/r.spend,2):"—"}</td></tr>`).join("")}</table>`).join("");
-  const dayTbl=daily.length?`<h3>التفصيل اليومي</h3><table><tr><th>اليوم</th><th>المنصة</th><th>العملة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>Conversions</th><th>القيمة</th></tr>${daily.map(r=>`<tr><td>${wrDate(r.date)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.currency||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td></tr>`).join("")}</table>`:"";
+  const campTbl=Object.entries(cur).map(([c,rows])=>{const hm=rows.some(r=>(+r.messages||0)>0);return `<h3>الحملات (${wrEsc(c)})</h3><table><tr><th>الحملة</th><th>المنصة</th><th>الحالة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>Conversions</th><th>القيمة</th><th>ROAS</th>${hm?"<th>الرسائل</th><th>تكلفة الرسالة</th>":""}</tr>${rows.map(r=>`<tr><td>${wrEsc(r.name||r.campaign_id)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.status||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrNf(r.purchases)}</td><td>${wrN(r.revenue,2)}</td><td>${r.spend>0?wrN(r.revenue/r.spend,2):"—"}</td>${hm?`<td>${(+r.messages||0)>0?wrNf(r.messages):""}</td><td>${(+r.messages||0)>0?wrN(r.spend/r.messages,2):""}</td>`:""}</tr>`).join("")}</table>`;}).join("");
+  const dayTbl=(()=>{if(!daily.length)return "";const hm=daily.some(r=>(+r.messages||0)>0);return `<h3>التفصيل اليومي</h3><table><tr><th>اليوم</th><th>المنصة</th><th>العملة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>Conversions</th><th>القيمة</th>${hm?"<th>الرسائل</th><th>تكلفة الرسالة</th>":""}</tr>${daily.map(r=>`<tr><td>${wrDate(r.date)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.currency||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrNf(r.purchases)}</td><td>${wrN(r.revenue,2)}</td>${hm?`<td>${(+r.messages||0)>0?wrNf(r.messages):""}</td><td>${(+r.messages||0)>0?wrN(r.spend/r.messages,2):""}</td>`:""}</tr>`).join("")}</table>`;})();
   const wk=wrWork(d);
   const work=wk.length?`<h3>ما تم للعميل هذا الأسبوع</h3><ul>${wk.map(f=>`<li>${wrEsc(f.text)}${f.images.length?'<div class="imgs">'+f.images.map(x=>'<img src="'+x+'" alt="">').join("")+'</div>':""}</li>`).join("")}</ul>`:`<h3>ما تم للعميل هذا الأسبوع</h3><p class="mut">لا توجد متابعات أو ملاحظات مسجلة لهذا الأسبوع.</p>`;
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير أسبوعي - ${wrEsc(rep.client_name)}</title><style>
@@ -3025,7 +3097,7 @@ function MetaTab(){
   const [d,setD]=useState(null),[err,setErr]=useState(""),[days,setDays]=useState(14),[open,setOpen]=useState(null);
   useEffect(()=>{let ok=true;setD(null);setErr("");(async()=>{try{const r=await wmAuthFetch("https://jokdohhukkbrergfauwc.supabase.co/functions/v1/meta-daily?mode=overview&days="+days,{method:"POST"});const j=await r.json();if(!ok)return;if(j.error)setErr(j.error);else setD(j);}catch(e){if(ok)setErr("تعذر تحميل البيانات");}})();return()=>{ok=false;};},[days]);
   const n=(x,k=0)=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:k});
-  const rows=d?(d.accounts||[]).map(a=>{const st=(d.stats||[]).filter(s=>s.ad_account_id===a.id);const t=st.reduce((o,s)=>{const m=s.metrics||{};o.spend+=+m.spend||0;o.impressions+=+m.impressions||0;o.clicks+=+m.clicks||0;o.purchases+=+m.conversion_purchases||0;o.revenue+=+m.conversion_purchases_value||0;return o;},{spend:0,impressions:0,clicks:0,purchases:0,revenue:0});const camps={};st.forEach(s=>{const k=s.campaign_id;const m=s.metrics||{};const c=camps[k]=camps[k]||{name:s.campaign_name||k,spend:0,impressions:0,clicks:0,purchases:0};c.spend+=+m.spend||0;c.impressions+=+m.impressions||0;c.clicks+=+m.clicks||0;c.purchases+=+m.conversion_purchases||0;});return{a,t,days:new Set(st.map(s=>s.stat_date)).size,camps:Object.values(camps).sort((x,y)=>y.spend-x.spend)};}):[];
+  const rows=d?(d.accounts||[]).map(a=>{const st=(d.stats||[]).filter(s=>s.ad_account_id===a.id);const t=st.reduce((o,s)=>{const m=s.metrics||{};o.spend+=+m.spend||0;o.impressions+=+m.impressions||0;o.clicks+=+m.clicks||0;o.purchases+=+m.conversion_purchases||0;o.revenue+=+m.conversion_purchases_value||0;o.messages+=+m.conversion_messages||0;return o;},{spend:0,impressions:0,clicks:0,purchases:0,revenue:0,messages:0});const camps={};st.forEach(s=>{const k=s.campaign_id;const m=s.metrics||{};const c=camps[k]=camps[k]||{name:s.campaign_name||k,spend:0,impressions:0,clicks:0,purchases:0,messages:0};c.spend+=+m.spend||0;c.impressions+=+m.impressions||0;c.clicks+=+m.clicks||0;c.purchases+=+m.conversion_purchases||0;c.messages+=+m.conversion_messages||0;});return{a,t,days:new Set(st.map(s=>s.stat_date)).size,camps:Object.values(camps).sort((x,y)=>y.spend-x.spend)};}):[];
   const withData=rows.filter(r=>r.days>0);
   const th={padding:"8px 10px",textAlign:"right",color:C.textM,fontSize:11,fontWeight:700,borderBottom:`1px solid ${C.border}`};const td={padding:"8px 10px",fontSize:12,color:C.text,borderBottom:`1px solid ${C.border}`};
   return(<div style={{direction:"rtl"}}>
@@ -3038,12 +3110,12 @@ function MetaTab(){
     {d&&<>
       <div style={{color:C.textS,fontSize:12,marginBottom:10}}>{rows.length} حساب Meta · {rows.filter(r=>r.a.client_id).length} مربوط بعميل · {withData.length} عليه أرقام في آخر {days} يوم</div>
       <div style={{overflowX:"auto",background:C.bgCard,border:`1px solid ${C.border}`,borderRadius:14}}>
-      <table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr>{["الحساب","العميل","العملة","الإنفاق","الظهور","النقرات","المشتريات","آخر تحديث"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead>
+      <table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr>{["الحساب","العميل","العملة","الإنفاق","الظهور","النقرات","المشتريات","الرسائل","تكلفة الرسالة","آخر تحديث"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead>
       <tbody>{rows.map(r=><Fragment key={r.a.id}><tr onClick={()=>setOpen(open===r.a.id?null:r.a.id)} style={{cursor:r.camps.length?"pointer":"default"}}>
         <td style={{...td,fontWeight:700}}>{r.a.account_name||r.a.account_id}</td><td style={{...td,color:r.a.client?C.text:C.textM}}>{r.a.client||"غير مربوط"}</td><td style={td}>{r.a.currency||"-"}</td>
-        <td style={td}>{r.days?n(r.t.spend,2):"-"}</td><td style={td}>{r.days?n(r.t.impressions):"-"}</td><td style={td}>{r.days?n(r.t.clicks):"-"}</td><td style={td}>{r.days?n(r.t.purchases):"-"}</td>
+        <td style={td}>{r.days?n(r.t.spend,2):"-"}</td><td style={td}>{r.days?n(r.t.impressions):"-"}</td><td style={td}>{r.days?n(r.t.clicks):"-"}</td><td style={td}>{r.days?n(r.t.purchases):"-"}</td><td style={td}>{r.days&&r.t.messages>0?n(r.t.messages):"-"}</td><td style={td}>{r.days&&r.t.messages>0?n(r.t.spend/r.t.messages,2):"-"}</td>
         <td style={{...td,color:C.textM}}>{r.a.last_synced_at?new Date(r.a.last_synced_at).toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"-"}</td></tr>
-        {open===r.a.id&&r.camps.map(c=><tr key={c.name} style={{background:"rgba(255,255,255,0.03)"}}><td style={{...td,paddingRight:24,color:C.textS}} colSpan={3}>↳ {c.name}</td><td style={td}>{n(c.spend,2)}</td><td style={td}>{n(c.impressions)}</td><td style={td}>{n(c.clicks)}</td><td style={td}>{n(c.purchases)}</td><td style={td}></td></tr>)}</Fragment>)}</tbody></table></div>
+        {open===r.a.id&&r.camps.map(c=><tr key={c.name} style={{background:"rgba(255,255,255,0.03)"}}><td style={{...td,paddingRight:24,color:C.textS}} colSpan={3}>↳ {c.name}</td><td style={td}>{n(c.spend,2)}</td><td style={td}>{n(c.impressions)}</td><td style={td}>{n(c.clicks)}</td><td style={td}>{n(c.purchases)}</td><td style={td}>{c.messages>0?n(c.messages):""}</td><td style={td}>{c.messages>0?n(c.spend/c.messages,2):""}</td><td style={td}></td></tr>)}</Fragment>)}</tbody></table></div>
       <div style={{color:C.textM,fontSize:11,marginTop:8}}>الأيام المحسوبة: آخر {days} يوم منتهي. اضغط على الحساب لرؤية الحملات. الحسابات غير المربوطة لا تُسحب أرقامها.</div>
     </>}
   </div>);
@@ -3092,7 +3164,7 @@ function WeeklyReports({currentUser}){
               </div>
               <div style={{padding:"12px 14px"}}>
                 <div style={{color:C.textS,fontSize:11,marginBottom:8}}>👤 {[r.mb,r.sm,r.am].filter(Boolean).join(" · ")||"—"}</div>
-                {cs.length?Object.entries(cur).map(([c,list])=>{const t=wrTotals(list);return <div key={c} style={{display:"flex",gap:14,fontSize:12,color:C.text,marginBottom:4,flexWrap:"wrap"}}><span>💸 {wrN(t.spend,2)} {c}</span><span>🛒 {wrN(t.purchases)}</span><span>💰 {wrN(t.revenue,2)}</span></div>;}):<div style={{color:C.textM,fontSize:12}}>{(r.data.accounts||[]).length?"لا أرقام حملات هذا الأسبوع":"مفيش حساب إعلاني مربوط"}</div>}
+                {cs.length?Object.entries(cur).map(([c,list])=>{const t=wrTotals(list);return <div key={c} style={{display:"flex",gap:14,fontSize:12,color:C.text,marginBottom:4,flexWrap:"wrap"}}><span>💸 {wrN(t.spend,2)} {c}</span><span>🛒 {wrNf(t.purchases)}</span><span>💰 {wrN(t.revenue,2)}</span>{t.messages>0&&<span>💬 {wrNf(t.messages)}</span>}</div>;}):<div style={{color:C.textM,fontSize:12}}>{(r.data.accounts||[]).length?"لا أرقام حملات هذا الأسبوع":"مفيش حساب إعلاني مربوط"}</div>}
                 <div style={{color:C.textS,fontSize:11,margin:"6px 0 10px"}}>📝 {(r.data.follow_ups||[]).length} متابعة · {(r.data.notes||[]).length} ملاحظة · {(r.data.tasks||[]).length} مهمة</div>
                 <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                   <button style={btn} onClick={()=>setView(r)}>👁 عرض</button>
