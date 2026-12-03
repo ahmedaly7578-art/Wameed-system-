@@ -2743,6 +2743,7 @@ async function wrMakePDF(rep){
     try{await f.contentDocument.fonts.ready;}catch(e){}
     await new Promise(r=>setTimeout(r,800));
     const pgs=[...f.contentDocument.querySelectorAll(".pg")];
+    for(const im of f.contentDocument.querySelectorAll(".im img")){try{await im.decode();}catch(e){}const nw=im.naturalWidth||4,nh=im.naturalHeight||3;const k=Math.min(864/nw,1113/nh);im.style.width=Math.round(nw*k)+"px";im.style.height=Math.round(nh*k)+"px";}
     if(pgs.length){const dp=new window.jspdf.jsPDF({unit:"mm",format:"a4"});for(let i=0;i<pgs.length;i++){const cv0=await window.html2canvas(pgs[i],{scale:2,useCORS:true,backgroundColor:"#020F2E",windowWidth:900});if(i)dp.addPage();dp.addImage(cv0.toDataURL("image/jpeg",0.92),"JPEG",0,0,210,297);}dp.save(wrFileBase(rep)+".pdf");return;}
     const el=f.contentDocument.querySelector(".page")||f.contentDocument.body;
     const pH=900*297/210;const h0=el.scrollHeight;const single=h0<=pH*1.12;el.style.width="900px";el.style.minHeight=(single?Math.max(h0,pH):Math.ceil((h0-6)/pH)*pH)+"px";await new Promise(r=>setTimeout(r,200));
@@ -2795,7 +2796,7 @@ function wrBuildDark(rep){
   const top=`<div class="bar"></div><div class="tag">قسم إدارة الحملات الإعلانية</div>${logo}`;
   const per=6;const chunks=[];for(let i=0;i<wk.length;i+=per)chunks.push(wk.slice(i,i+per));if(!chunks.length)chunks.push([]);
   const pages=chunks.map((c,i)=>`<div class="pg">${top}<h1>${i?"ما تم عمله (تابع)":"ما تم عمله"}</h1><div class="ln"></div><div class="sub" dir="auto">${wrEsc(wrTitle(rep.client_name))}</div><div class="wkr">التقرير الأسبوعي · ${wrDate(rep.week_start)} إلى ${wrDate(rep.week_end)}</div><div class="cards">${c.length?c.map(f=>`<div class="cd"><span class="dm"></span><div class="ct">${wrEsc(f.text)}</div></div>`).join(""):'<div class="cd"><span class="dm"></span><div class="ct" style="color:#9CA3C8">لا توجد متابعات مسجلة لهذا الأسبوع.</div></div>'}</div><div class="pf">${wrDate(rep.generated_at)} · أُنشئ تلقائياً</div></div>`);
-  const imgs=wk.flatMap(f=>f.images).map(x=>`<div class="pg">${top}<div class="im" style="background:url(${x}) center top/contain no-repeat"></div></div>`);
+  const imgs=wk.flatMap(f=>f.images).map(x=>`<div class="pg">${top}<div class="im"><img src="${x}" alt=""></div></div>`);
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير أسبوعي - ${wrEsc(rep.client_name)}</title><style>
 *{box-sizing:border-box}body{margin:0;font-family:Cairo,Tahoma,Arial,sans-serif;background:#374151}
 .pg{position:relative;width:900px;height:1273px;margin:0 auto 16px;background:${P.bg};color:#fff;overflow:hidden}
@@ -2811,7 +2812,7 @@ h1{position:absolute;top:140px;left:0;right:0;margin:0;text-align:center;font-si
 .dm{position:absolute;left:30px;top:50%;margin-top:-6px;width:12px;height:12px;background:${P.b};transform:rotate(45deg)}
 .ct{font-size:26px;line-height:1.7;text-align:right}
 .pf{position:absolute;bottom:24px;left:0;right:0;text-align:center;font-size:12px;color:#7480A8}
-.im{position:absolute;top:136px;bottom:24px;left:18px;right:18px}
+.im{position:absolute;top:136px;bottom:24px;left:18px;right:18px}.im img{display:block;margin:0 auto}
 </style></head><body>${pages.join("")}${imgs.join("")}</body></html>`;
 }
 async function wrDarkSlides(P,rep,B,wk){
