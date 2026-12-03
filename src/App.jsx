@@ -2762,14 +2762,14 @@ const wrFileBase=r=>`${String(r.client_name||"client").replace(/[^\w\u0600-\u06F
 async function wrMakePDF(rep){
   await wrLoadScript("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js","html2canvas");
   await wrLoadScript("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js","jspdf");
-  const f=document.createElement("iframe");f.style.cssText="position:fixed;left:-10000px;top:0;width:900px;height:1200px;border:0";document.body.appendChild(f);
+  const f=document.createElement("iframe");f.style.cssText="position:fixed;left:-10000px;top:0;width:1300px;height:1200px;border:0";document.body.appendChild(f);
   try{
     await new Promise(res=>{f.onload=res;f.srcdoc=wrBuildHTML(rep).replace("</head>",'<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap" rel="stylesheet"></head>');});
     try{await f.contentDocument.fonts.ready;}catch(e){}
     await new Promise(r=>setTimeout(r,800));
     const pgs=[...f.contentDocument.querySelectorAll(".pg")];
-    for(const im of f.contentDocument.querySelectorAll(".im img")){try{await im.decode();}catch(e){}const nw=im.naturalWidth||4,nh=im.naturalHeight||3;const k=Math.min(864/nw,1113/nh);im.style.width=Math.round(nw*k)+"px";im.style.height=Math.round(nh*k)+"px";}
-    if(pgs.length){const dp=new window.jspdf.jsPDF({unit:"mm",format:"a4"});for(let i=0;i<pgs.length;i++){const cv0=await window.html2canvas(pgs[i],{scale:2,useCORS:true,backgroundColor:"#020F2E",windowWidth:900});if(i)dp.addPage();dp.addImage(cv0.toDataURL("image/jpeg",0.92),"JPEG",0,0,210,297);}dp.save(wrFileBase(rep)+".pdf");return;}
+    for(const im of f.contentDocument.querySelectorAll(".im img")){try{await im.decode();}catch(e){}const nw=im.naturalWidth||4,nh=im.naturalHeight||3;const pg=im.closest(".pg");if(nw/nh>1.25)pg.classList.add("ls");const k=Math.min((pg.clientWidth-36)/nw,(pg.clientHeight-160)/nh);im.style.width=Math.round(nw*k)+"px";im.style.height=Math.round(nh*k)+"px";}
+    if(pgs.length){let dp=null;for(let i=0;i<pgs.length;i++){const cv0=await window.html2canvas(pgs[i],{scale:2,useCORS:true,backgroundColor:"#020F2E",windowWidth:1300});const ls=pgs[i].classList.contains("ls");if(!dp)dp=new window.jspdf.jsPDF({unit:"mm",format:"a4",orientation:ls?"landscape":"portrait"});else dp.addPage("a4",ls?"landscape":"portrait");dp.addImage(cv0.toDataURL("image/jpeg",0.92),"JPEG",0,0,ls?297:210,ls?210:297);}dp.save(wrFileBase(rep)+".pdf");return;}
     const el=f.contentDocument.querySelector(".page")||f.contentDocument.body;
     const pH=900*297/210;const h0=el.scrollHeight;const single=h0<=pH*1.12;el.style.width="900px";el.style.minHeight=(single?Math.max(h0,pH):Math.ceil((h0-6)/pH)*pH)+"px";await new Promise(r=>setTimeout(r,200));
     const cv=await window.html2canvas(el,{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:900});
@@ -2837,7 +2837,7 @@ h1{position:absolute;top:140px;left:0;right:0;margin:0;text-align:center;font-si
 .dm{position:absolute;left:30px;top:50%;margin-top:-6px;width:12px;height:12px;background:${P.b};transform:rotate(45deg)}
 .ct{font-size:26px;line-height:1.7;text-align:right}
 .pf{position:absolute;bottom:24px;left:0;right:0;text-align:center;font-size:12px;color:#7480A8}
-.im{position:absolute;top:136px;bottom:24px;left:18px;right:18px}.im img{display:block;margin:0 auto}
+.im{position:absolute;top:136px;bottom:24px;left:18px;right:18px}.pg.ls{width:1273px;height:900px}.im img{display:block;margin:0 auto}
 </style></head><body>${pages.join("")}${imgs.join("")}</body></html>`;
 }
 async function wrDarkSlides(P,rep,B,wk){
