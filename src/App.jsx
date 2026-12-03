@@ -2725,6 +2725,11 @@ function wrTotals(rows){const t={spend:0,impressions:0,clicks:0,purchases:0,reve
 function wrByCur(list){const m={};list.forEach(r=>{const k=r.currency||"—";(m[k]=m[k]||[]).push(r);});return m;}
 const wrActive=rows=>(rows||[]).filter(r=>(+r.spend||0)||(+r.impressions||0)||(+r.clicks||0)||(+r.purchases||0));
 const wrLoadScript=(src,key)=>window[key]?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement("script");sc.src=src;sc.onload=ok;sc.onerror=()=>no(new Error("تعذر تحميل المكتبة"));document.head.appendChild(sc);});
+const wrClean=t=>String(t||"").replace(/\s+/g," ").trim();
+const wrTitle=n=>wrClean(n).replace(/^[\s\-–—\/|]+|[\s\-–—\/|]+$/g,"")||wrClean(n);
+const wrSent=t=>{t=wrClean(t);return t&&!/[.!؟?…:]$/.test(t)?t+".":t;};
+const wrWork=d=>{const seen=new Set(),out=[];const add=(t,imgs)=>{t=wrSent(t);if(!t)return;const k=t;if(seen.has(k)&&!(imgs&&imgs.length))return;seen.add(k);out.push({text:t,images:imgs||[]});};
+  (d.follow_ups||[]).forEach(f=>add(f.text,(f.images||[]).filter(x=>/^data:image\//.test(x))));(d.notes||[]).forEach(f=>add((f.title?f.title+" - ":"")+(f.content||"")));(d.tasks||[]).forEach(f=>add(f.title));return out;};
 const wrFileBase=r=>`${String(r.client_name||"client").replace(/[^\w\u0600-\u06FF]+/g,"_").replace(/^_+|_+$/g,"")}_${r.week_start}_to_${r.week_end}`;
 async function wrMakePDF(rep){
   await wrLoadScript("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js","html2canvas");
@@ -2735,6 +2740,7 @@ async function wrMakePDF(rep){
     try{await f.contentDocument.fonts.ready;}catch(e){}
     await new Promise(r=>setTimeout(r,800));
     const el=f.contentDocument.querySelector(".page")||f.contentDocument.body;
+    {const pH=900*297/210;const h0=el.scrollHeight;el.style.width="900px";el.style.minHeight=(Math.max(1,Math.ceil((h0-6)/pH))*pH)+"px";await new Promise(r=>setTimeout(r,200));}
     const cv=await window.html2canvas(el,{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:900});
     const pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4"});const pw=210,ph=297,pxH=Math.floor(cv.width*ph/pw);let n=0;
     for(let y=0;y<cv.height;y+=pxH){const h=Math.min(pxH,cv.height-y);const c=document.createElement("canvas");c.width=cv.width;c.height=h;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,h);g.drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);if(n++)pdf.addPage();pdf.addImage(c.toDataURL("image/jpeg",0.92),"JPEG",0,0,pw,h*pw/cv.width);}
@@ -2750,12 +2756,11 @@ async function wrMakePPTX(rep){
   const camps=wrActive(d.campaigns),cur=wrByCur(camps);
   const head=(sl,t)=>{sl.background={color:"FFFFFF"};sl.addShape(P.ShapeType.rect,{x:0,y:0,w:13.33,h:1.1,fill:{color:bg}});sl.addText(t,{x:0.5,y:0.15,w:12.3,h:0.8,fontSize:24,bold:true,color:fg,fontFace:"Arial",align:"right",rtlMode:true});sl.addShape(P.ShapeType.rect,{x:0,y:1.1,w:13.33,h:0.06,fill:{color:ac}});};
   const s1=P.addSlide();s1.background={color:bg};
-  s1.addText(rep.client_name||"",{x:0.6,y:2.2,w:12.1,h:1.2,fontSize:44,bold:true,color:fg,fontFace:"Arial",align:"right",rtlMode:true});
+  s1.addText(wrTitle(rep.client_name),{x:0.6,y:2.2,w:12.1,h:1.2,fontSize:44,bold:true,color:fg,fontFace:"Arial",align:"right",rtlMode:true});
   s1.addText(`Weekly report · ${wrDate(rep.week_start)} - ${wrDate(rep.week_end)}`,{x:0.6,y:3.5,w:12.1,h:0.6,fontSize:20,color:ac,fontFace:"Arial",align:"right"});
   s1.addText(B?B.en:"",{x:0.6,y:6.5,w:12.1,h:0.4,fontSize:12,color:ac,fontFace:"Arial",align:"right",charSpacing:3});
   const cEntries=Object.entries(cur);
-  if(!cEntries.length){const sl=P.addSlide();head(sl,"Summary");sl.addText((d.accounts||[]).length?"No campaign numbers this week on the linked accounts.":"No ad account is linked to this client yet.",{x:0.6,y:2.5,w:12.1,h:1,fontSize:20,color:"6B7280",fontFace:"Arial",align:"right"});}
-  cEntries.forEach(([c,rows])=>{const t=wrTotals(rows);const sl=P.addSlide();head(sl,`Summary (${c})`);
+    cEntries.forEach(([c,rows])=>{const t=wrTotals(rows);const sl=P.addSlide();head(sl,`Summary (${c})`);
     const items=[["Spend",wrN(t.spend,2)+" "+c],["Impressions",wrN(t.impressions)],["Clicks",wrN(t.clicks)],["CTR",t.impressions>0?wrN(t.clicks/t.impressions*100,2)+"%":"-"],["Conversions",wrN(t.purchases)],["Conversion value",t.revenue>0?wrN(t.revenue,2)+" "+c:"-"],["ROAS",t.spend>0&&t.revenue>0?wrN(t.revenue/t.spend,2):"-"],["Cost per conversion",t.purchases>0?wrN(t.spend/t.purchases,2)+" "+c:"-"]];
     items.forEach(([l,v],i)=>{const x=0.5+(i%4)*3.1,y=1.7+Math.floor(i/4)*2.1;sl.addShape(P.ShapeType.roundRect,{x,y,w:2.9,h:1.8,fill:{color:"F9FAFB"},line:{color:"E5E7EB",width:1},rectRadius:0.1});sl.addText(l,{x,y:y+0.2,w:2.9,h:0.4,fontSize:13,color:"6B7280",fontFace:"Arial",align:"center"});sl.addText(v,{x,y:y+0.7,w:2.9,h:0.8,fontSize:22,bold:true,color:"111827",fontFace:"Arial",align:"center"});});
     const per=11;const hdr=["Campaign","Platform","Spend","Impr.","Clicks","Conversions","Conv. value","ROAS"].map(h=>({text:h,options:{bold:true,color:fg,fill:{color:bg},fontFace:"Arial",fontSize:11,align:"center"}}));
@@ -2763,8 +2768,8 @@ async function wrMakePPTX(rep){
       const body=rows.slice(i,i+per).map(r=>[r.name||r.campaign_id,r.platform,wrN(r.spend,2),wrN(r.impressions),wrN(r.clicks),wrN(r.purchases),r.revenue?wrN(r.revenue,2):"-",r.spend>0&&r.revenue?wrN(r.revenue/r.spend,2):"-"].map((v,k)=>({text:String(v??""),options:{fontFace:"Arial",fontSize:11,color:"111827",align:k===0?"left":"center",border:{type:"solid",pt:0.5,color:"E5E7EB"}}})));
       sl2.addTable([hdr,...body],{x:0.4,y:1.5,w:12.5,colW:[3.6,1.3,1.4,1.3,1.1,1.4,1.4,1.0],rowH:0.42});}
   });
-  const fu=d.follow_ups||[],nt=d.notes||[],tk=d.tasks||[];
-  if(fu.length||nt.length||tk.length){const lines=[...fu.map(f=>`Follow-up ${wrDate(f.date)}${f.by?" ("+f.by+")":""}: ${f.text||""}`),...nt.map(f=>`Note ${wrDate(f.date)}: ${(f.title?f.title+" - ":"")+(f.content||"")}`),...tk.map(f=>`Task: ${f.title||""} (${f.status||""})`)];
+  const wk=wrWork(d);
+  if(wk.length){const lines=wk.map(x=>x.text);
     for(let i=0;i<lines.length;i+=8){const sl=P.addSlide();head(sl,"Work done this week");sl.addText(lines.slice(i,i+8).map(t=>({text:t.slice(0,300),options:{bullet:true,breakLine:true}})),{x:0.6,y:1.5,w:12.1,h:5.5,fontSize:14,color:"111827",fontFace:"Arial",valign:"top",align:"right",rtlMode:true});}}
   await P.writeFile({fileName:wrFileBase(rep)+".pptx"});
 }
@@ -2778,18 +2783,17 @@ function wrBuildHTML(rep){
     return `<h3>ملخص الأسبوع (${wrEsc(c)})</h3><div class="grid">${items.map(([l,v])=>`<div class="k"><div class="kl">${l}</div><div class="kv">${v}</div></div>`).join("")}</div>`;}).join("");
   const campTbl=Object.entries(cur).map(([c,rows])=>`<h3>الحملات (${wrEsc(c)})</h3><table><tr><th>الحملة</th><th>المنصة</th><th>الحالة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>Conversions</th><th>القيمة</th><th>ROAS</th></tr>${rows.map(r=>`<tr><td>${wrEsc(r.name||r.campaign_id)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.status||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td><td>${r.spend>0?wrN(r.revenue/r.spend,2):"—"}</td></tr>`).join("")}</table>`).join("");
   const dayTbl=daily.length?`<h3>التفصيل اليومي</h3><table><tr><th>اليوم</th><th>المنصة</th><th>العملة</th><th>الإنفاق</th><th>الظهور</th><th>النقرات</th><th>Conversions</th><th>القيمة</th></tr>${daily.map(r=>`<tr><td>${wrDate(r.date)}</td><td>${wrEsc(r.platform)}</td><td>${wrEsc(r.currency||"")}</td><td>${wrN(r.spend,2)}</td><td>${wrN(r.impressions)}</td><td>${wrN(r.clicks)}</td><td>${wrN(r.purchases)}</td><td>${wrN(r.revenue,2)}</td></tr>`).join("")}</table>`:"";
-  const fu=(d.follow_ups||[]),nt=(d.notes||[]),tk=(d.tasks||[]);
-  const work=(fu.length||nt.length||tk.length)?`<h3>ما تم للعميل هذا الأسبوع</h3><ul>${fu.map(f=>`<li><b>متابعة ${wrDate(f.date)}</b>${f.by?" ("+wrEsc(f.by)+")":""}: ${wrEsc(f.text)}${(f.images||[]).length?'<div class="imgs">'+f.images.filter(x=>/^data:image\//.test(x)).map(x=>'<img src="'+x+'" alt="">').join("")+'</div>':""}</li>`).join("")}${nt.map(f=>`<li><b>ملاحظة ${wrDate(f.date)}</b>${f.by?" ("+wrEsc(f.by)+")":""}: ${wrEsc((f.title?f.title+" - ":"")+(f.content||""))}</li>`).join("")}${tk.map(f=>`<li><b>مهمة</b>: ${wrEsc(f.title)} (${wrEsc(f.status||"")}${f.to?" - "+wrEsc(f.to):""})</li>`).join("")}</ul>`:`<h3>ما تم للعميل هذا الأسبوع</h3><p class="mut">لا توجد متابعات أو ملاحظات مسجلة لهذا الأسبوع.</p>`;
-  const none=camps.length?"":`<h3>أرقام الحملات</h3><p class="mut">${(d.accounts||[]).length?"لا توجد أرقام حملات لهذا الأسبوع على الحسابات المربوطة.":"لا يوجد حساب إعلاني مربوط بهذا العميل بعد."}</p>`;
+  const wk=wrWork(d);
+  const work=wk.length?`<h3>ما تم للعميل هذا الأسبوع</h3><ul>${wk.map(f=>`<li>${wrEsc(f.text)}${f.images.length?'<div class="imgs">'+f.images.map(x=>'<img src="'+x+'" alt="">').join("")+'</div>':""}</li>`).join("")}</ul>`:`<h3>ما تم للعميل هذا الأسبوع</h3><p class="mut">لا توجد متابعات أو ملاحظات مسجلة لهذا الأسبوع.</p>`;
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير أسبوعي - ${wrEsc(rep.client_name)}</title><style>
 *{box-sizing:border-box}body{margin:0;font-family:Cairo,Tahoma,Arial,sans-serif;background:#F3F4F6;color:#111827}
-.page{max-width:900px;margin:0 auto;background:#fff}.hd{background:${bg};color:${fg};padding:28px 32px;display:flex;align-items:center;justify-content:space-between;gap:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.hd img{height:56px;max-width:180px;object-fit:contain}.hd h1{margin:0;font-size:24px}.hd .s{color:${ac};font-size:13px;margin-top:4px;letter-spacing:1px}
+.page{max-width:900px;margin:0 auto;background:#fff;display:flex;flex-direction:column}.bd{flex:1}.ft{margin-top:auto}.hd{background:${bg};color:${fg};padding:28px 32px;display:flex;align-items:center;justify-content:space-between;gap:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.hd img{height:56px;max-width:180px;object-fit:contain}.hd h1{margin:0;font-size:24px}.hd .s{color:${ac};font-size:13px;margin-top:4px}
 .bd{padding:24px 32px}h3{margin:22px 0 10px;font-size:16px;border-right:4px solid ${ac};padding-right:10px}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.k{border:1px solid #E5E7EB;border-radius:10px;padding:10px;text-align:center}.kl{font-size:11px;color:#6B7280}.kv{font-size:17px;font-weight:800;margin-top:4px;direction:ltr}
 table{width:100%;border-collapse:collapse;font-size:12px}th{background:${ac}33;text-align:right;padding:7px;-webkit-print-color-adjust:exact;print-color-adjust:exact}td{padding:7px;border-bottom:1px solid #E5E7EB}
 ul{padding-right:18px;line-height:1.9;font-size:13px}.imgs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}.imgs img{max-width:300px;max-height:220px;border:1px solid #E5E7EB;border-radius:6px;break-inside:avoid}.mut{color:#6B7280;font-size:13px}.ft{background:${bg};color:${fg};padding:12px 32px;font-size:11px;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-@media print{body{background:#fff}.page{max-width:none}}</style></head><body><div class="page"><div class="hd"><div><h1>${wrEsc(rep.client_name)}</h1><div class="s">التقرير الأسبوعي · ${wrDate(rep.week_start)} إلى ${wrDate(rep.week_end)}</div></div>${B&&B.logo?`<img src="${B.logo}" alt="">`:`<div class="s">${B?B.en:""}</div>`}</div><div class="bd">${kpis}${none}${campTbl}${dayTbl}${work}</div><div class="ft">${B?wrEsc(B.name)+" · "+B.en:"تقرير داخلي"} · أُنشئ تلقائياً ${wrDate(rep.generated_at)}</div></div></body></html>`;
+@media print{body{background:#fff}.page{max-width:none}}</style></head><body><div class="page"><div class="hd"><div><h1>${wrEsc(wrTitle(rep.client_name))}</h1><div class="s">التقرير الأسبوعي · ${wrDate(rep.week_start)} إلى ${wrDate(rep.week_end)}</div></div>${B&&B.logo?`<img src="${B.logo}" alt="">`:`<div class="s">${B?B.en:""}</div>`}</div><div class="bd">${kpis}${campTbl}${camps.length?dayTbl:""}${work}</div><div class="ft">${B?wrEsc(B.name)+" · "+B.en:"تقرير داخلي"} · أُنشئ تلقائياً ${wrDate(rep.generated_at)}</div></div></body></html>`;
 }
 function WeeklyReports({currentUser}){
   const [weeks,setWeeks]=useState([]);const [we,setWe]=useState("");const [rows,setRows]=useState([]);const [admin,setAdmin]=useState(false);
