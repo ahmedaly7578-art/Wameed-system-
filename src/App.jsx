@@ -2036,6 +2036,21 @@ function ClientFU({client,users,followups,setFollowups,addNotif,currentUser,onBa
   const clientFUs=followups.filter(f=>f.clientId===client.id).sort((a,b)=>b.date.localeCompare(a.date));
   const addImgFiles=(files)=>{files.filter(f=>f&&f.type&&f.type.startsWith("image/")).forEach(async(file,n)=>{try{const data=await wmCompressImg(file);setImages(prev=>prev.length>=8?prev:[...prev,{name:(file.name&&file.name!=="image.png"?file.name:"screenshot-"+Date.now()+"-"+n+".jpg"),data}]);}catch(e){setErr("تعذر قراءة الصورة");}});};
   const handleImgs=(e)=>{addImgFiles(Array.from(e.target.files));e.target.value="";};
+  const [ed,setEd]=useState(null);const [edErr,setEdErr]=useState("");const [edBusy,setEdBusy]=useState(false);const edFileRef=useRef();
+  const canEdit=fu=>fu.userId===currentUser.id||["admin","head_account"].includes(currentUser.role);
+  const edAdd=files=>files.filter(f=>f&&f.type&&f.type.startsWith("image/")).forEach(async(file,n)=>{try{const data=await wmCompressImg(file);setEd(p=>p&&(p.images.length>=8?p:{...p,images:[...p.images,{name:"screenshot-"+Date.now()+"-"+n+".jpg",data}]}));}catch(e){setEdErr("تعذر قراءة الصورة");}});
+  useEffect(()=>{if(!ed)return;const h=(e)=>{const it=Array.from(e.clipboardData?.items||[]).filter(i=>i.kind==="file"&&i.type.startsWith("image/")).map(i=>i.getAsFile());if(it.length){e.preventDefault();edAdd(it);}};document.addEventListener("paste",h);return()=>document.removeEventListener("paste",h);},[!!ed]);
+  const edSave=async()=>{
+    if(!ed||edBusy)return;
+    if(!ed.text.trim()&&ed.images.length===0){setEdErr("أكتب ملاحظة أو أضف صورة");return;}
+    if(typeof ed.id!=="string"||ed.id.length<20){setEdErr("الفولو أب لسه بيتحفظ، حدّث الصفحة وجرب تاني");return;}
+    setEdBusy(true);
+    const imgs=ed.images.map(i=>(i.data&&String(i.data).startsWith("data:image/"))?i.data:i.name);
+    try{const r=await window.__SB.from("follow_ups").update({text:ed.text.trim(),images:imgs}).eq("id",ed.id).select("id");
+      if(r.error||!r.data||!r.data.length){setEdErr("تعذر حفظ التعديل (قد لا تملك صلاحية تعديله)");setEdBusy(false);return;}
+    }catch(e){setEdErr("تعذر حفظ التعديل");setEdBusy(false);return;}
+    setFollowups(p=>p.map(f=>f.id===ed.id?{...f,text:ed.text.trim(),images:ed.images}:f));setEd(null);setEdErr("");setEdBusy(false);
+  };
   useEffect(()=>{if(!addOpen)return;const h=(e)=>{const it=Array.from(e.clipboardData?.items||[]).filter(i=>i.kind==="file"&&i.type.startsWith("image/")).map(i=>i.getAsFile());if(it.length){e.preventDefault();addImgFiles(it);}};document.addEventListener("paste",h);return()=>document.removeEventListener("paste",h);},[addOpen]);
   const submit=()=>{
     if(!text.trim()&&images.length===0){setErr("أكتب ملاحظة أو أضف صورة");return;}
@@ -2088,8 +2103,18 @@ function ClientFU({client,users,followups,setFollowups,addNotif,currentUser,onBa
             {clientFUs.map(fu=>{const poster=users.find(u=>u.id===fu.userId);return(
               <Card key={fu.id} s={{marginBottom:10}}>
                 <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}><Av text={poster?.avatar||"؟"} img={poster?.avatarUrl} color={RC[poster?.role]||C.purple} size={30}/><div style={{flex:1}}><div style={{color:C.text,fontSize:12,fontWeight:600}}>{poster?.name}</div><div style={{color:C.textM,fontSize:10}}>{fmtDate(fu.date)}</div></div><Bdg label={RL[poster?.role]||"فريق"} color={RC[poster?.role]||C.purple}/></div>
-                {fu.text&&<div style={{color:C.textS,fontSize:12,lineHeight:1.6,marginBottom:fu.images?.length>0?10:0}}>{fu.text}</div>}
-                {fu.images?.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:6}}>{fu.images.filter(i=>i&&i.data).map((img,i)=><img key={i} src={img.data} style={{width:80,height:80,objectFit:"cover",borderRadius:8,border:`1px solid ${C.border}`,cursor:"pointer"}} onClick={()=>window.open(img.data,"_blank")} alt=""/>)}</div>}
+                {!(ed&&ed.id===fu.id)&&fu.text&&<div style={{color:C.textS,fontSize:12,lineHeight:1.6,marginBottom:fu.images?.length>0?10:0}}>{fu.text}</div>}
+                {!(ed&&ed.id===fu.id)&&fu.images?.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:6}}>{fu.images.filter(i=>i&&i.data).map((img,i)=><img key={i} src={img.data} style={{width:80,height:80,objectFit:"cover",borderRadius:8,border:`1px solid ${C.border}`,cursor:"pointer"}} onClick={()=>window.open(img.data,"_blank")} alt=""/>)}</div>}
+                {ed&&ed.id===fu.id?(<div style={{marginTop:6}}>
+                  <textarea value={ed.text} onChange={e=>setEd(p=>({...p,text:e.target.value}))} style={{width:"100%",minHeight:80,padding:"10px 12px",background:"rgba(255,255,255,0.04)",border:`1px solid ${C.border}`,borderRadius:10,color:C.text,fontSize:13,outline:"none",fontFamily:"Cairo",resize:"vertical",boxSizing:"border-box"}}/>
+                  <div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:8,alignItems:"center"}}>
+                    {ed.images.filter(i=>i&&i.data).map((img,i)=>(<div key={i} style={{position:"relative"}}><img src={img.data} style={{width:70,height:70,objectFit:"cover",borderRadius:8,border:`1px solid ${C.border}`}} alt=""/><button onClick={()=>setEd(p=>({...p,images:p.images.filter(x=>x!==img)}))} style={{position:"absolute",top:-5,right:-5,background:C.red,border:"none",borderRadius:"50%",width:18,height:18,color:"white",cursor:"pointer",fontSize:11,lineHeight:"18px",padding:0}}>×</button></div>))}
+                    <button onClick={()=>edFileRef.current?.click()} style={{padding:"8px 12px",background:"rgba(255,255,255,0.05)",border:`1px dashed ${C.border}`,borderRadius:10,color:C.textS,fontSize:12,fontFamily:"Cairo",cursor:"pointer"}}>📎 إضافة صورة</button>
+                    <input ref={edFileRef} type="file" accept="image/*" multiple onChange={e=>{edAdd(Array.from(e.target.files));e.target.value="";}} style={{display:"none"}}/>
+                  </div>
+                  {edErr&&<div style={{color:"#FCA5A5",fontSize:12,marginTop:8}}>⚠️ {edErr}</div>}
+                  <div style={{display:"flex",gap:8,marginTop:10}}><Btn onClick={edSave} style={{padding:"8px 18px"}}>{edBusy?"...":"✓ حفظ التعديل"}</Btn><button onClick={()=>{setEd(null);setEdErr("");}} style={{padding:"8px 16px",background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,borderRadius:10,color:C.textS,fontSize:12,fontFamily:"Cairo",cursor:"pointer"}}>إلغاء</button></div>
+                </div>):(canEdit(fu)&&<div style={{marginTop:8}}><button onClick={()=>{setEd({id:fu.id,text:fu.text||"",images:(fu.images||[]).slice()});setEdErr("");}} style={{padding:"4px 12px",background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,borderRadius:8,color:C.textS,fontSize:11,fontFamily:"Cairo",cursor:"pointer"}}>✏️ تعديل</button></div>)}
               </Card>);
             })}
           </div>
