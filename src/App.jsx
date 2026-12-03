@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, Fragment } from "react";
 import { LOGOS } from "./brandLogos.js";
 
 const C={bg:"#070E1F",bgCard:"#0D1526",bgHover:"#111E35",bgModal:"#0A1220",border:"rgba(255,255,255,0.07)",borderH:"rgba(255,255,255,0.14)",text:"#F1F5FF",textS:"rgba(255,255,255,0.5)",textM:"rgba(255,255,255,0.25)",pink:"#E879A0",purple:"#7B6FE0",green:"#34D399",blue:"#60A5FA",orange:"#F59E0B",red:"#F87171",teal:"#2DD4BF",grad:"linear-gradient(135deg,#E879A0 0%,#7B6FE0 100%)"};
@@ -204,6 +204,7 @@ const NAV=[
   {id:"tasks",icon:"✅",label:"المهام"},
   {id:"reports",icon:"📋",label:"التقارير"},
   {id:"weekly-reports",icon:"🗓️",label:"التقارير الأسبوعية"},
+  {id:"meta",icon:"📘",label:"Meta",admin:true},
   {id:"churn",icon:"📉",label:"Churn Tracker"},
   {id:"targets",icon:"🎯",label:"الأهداف"},
   {id:"scorecard",icon:"🏆",label:"Scorecard"},
@@ -3019,6 +3020,35 @@ table{width:100%;border-collapse:collapse;font-size:12px}th{background:${ac}33;t
 ul{padding-right:18px;line-height:1.9;font-size:13px}.imgs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}.imgs img{max-width:300px;max-height:220px;border:1px solid #E5E7EB;border-radius:6px;break-inside:avoid}.mut{color:#6B7280;font-size:13px}.ft{background:${bg};color:${fg};padding:12px 32px;font-size:11px;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{body{background:#fff}.page{max-width:none}}</style></head><body><div class="page"><div class="hd"><div><h1>${wrEsc(wrTitle(rep.client_name))}</h1><div class="s">التقرير الأسبوعي · ${wrDate(rep.week_start)} إلى ${wrDate(rep.week_end)}</div></div>${B&&B.logo?`<img src="${B.logo}" alt="">`:`<div class="s">${B?B.en:""}</div>`}</div><div class="bd">${kpis}${campTbl}${camps.length?dayTbl:""}${work}</div><div class="ft">${B?wrEsc(B.name)+" · "+B.en:"تقرير داخلي"}</div></div></body></html>`;
 }
+
+function MetaTab(){
+  const [d,setD]=useState(null),[err,setErr]=useState(""),[days,setDays]=useState(14),[open,setOpen]=useState(null);
+  useEffect(()=>{let ok=true;setD(null);setErr("");(async()=>{try{const r=await wmAuthFetch("https://jokdohhukkbrergfauwc.supabase.co/functions/v1/meta-daily?mode=overview&days="+days,{method:"POST"});const j=await r.json();if(!ok)return;if(j.error)setErr(j.error);else setD(j);}catch(e){if(ok)setErr("تعذر تحميل البيانات");}})();return()=>{ok=false;};},[days]);
+  const n=(x,k=0)=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:k});
+  const rows=d?(d.accounts||[]).map(a=>{const st=(d.stats||[]).filter(s=>s.ad_account_id===a.id);const t=st.reduce((o,s)=>{const m=s.metrics||{};o.spend+=+m.spend||0;o.impressions+=+m.impressions||0;o.clicks+=+m.clicks||0;o.purchases+=+m.conversion_purchases||0;o.revenue+=+m.conversion_purchases_value||0;return o;},{spend:0,impressions:0,clicks:0,purchases:0,revenue:0});const camps={};st.forEach(s=>{const k=s.campaign_id;const m=s.metrics||{};const c=camps[k]=camps[k]||{name:s.campaign_name||k,spend:0,impressions:0,clicks:0,purchases:0};c.spend+=+m.spend||0;c.impressions+=+m.impressions||0;c.clicks+=+m.clicks||0;c.purchases+=+m.conversion_purchases||0;});return{a,t,days:new Set(st.map(s=>s.stat_date)).size,camps:Object.values(camps).sort((x,y)=>y.spend-x.spend)};}):[];
+  const withData=rows.filter(r=>r.days>0);
+  const th={padding:"8px 10px",textAlign:"right",color:C.textM,fontSize:11,fontWeight:700,borderBottom:`1px solid ${C.border}`};const td={padding:"8px 10px",fontSize:12,color:C.text,borderBottom:`1px solid ${C.border}`};
+  return(<div style={{direction:"rtl"}}>
+    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:10,marginBottom:14}}>
+      <div><div style={{color:C.text,fontSize:18,fontWeight:800}}>📘 Meta</div><div style={{color:C.textM,fontSize:12}}>للقراءة فقط · الأرقام اليومية من حسابات Meta المربوطة بعملاء · تتحدث تلقائيًا 05:50 و08:50</div></div>
+      <div style={{display:"flex",gap:6}}>{[7,14,30].map(x=><button key={x} onClick={()=>setDays(x)} style={{padding:"6px 12px",borderRadius:9,border:`1px solid ${C.border}`,background:days===x?"#1877F2":"transparent",color:days===x?"#fff":C.text,fontFamily:"Cairo",fontSize:12,cursor:"pointer"}}>{x} يوم</button>)}</div>
+    </div>
+    {err&&<div style={{color:"#F87171",fontSize:13}}>{err}</div>}
+    {!d&&!err&&<div style={{color:C.textM,fontSize:13}}>⏳ جارٍ التحميل...</div>}
+    {d&&<>
+      <div style={{color:C.textS,fontSize:12,marginBottom:10}}>{rows.length} حساب Meta · {rows.filter(r=>r.a.client_id).length} مربوط بعميل · {withData.length} عليه أرقام في آخر {days} يوم</div>
+      <div style={{overflowX:"auto",background:C.bgCard,border:`1px solid ${C.border}`,borderRadius:14}}>
+      <table style={{width:"100%",borderCollapse:"collapse"}}><thead><tr>{["الحساب","العميل","العملة","الإنفاق","الظهور","النقرات","المشتريات","آخر تحديث"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead>
+      <tbody>{rows.map(r=><Fragment key={r.a.id}><tr onClick={()=>setOpen(open===r.a.id?null:r.a.id)} style={{cursor:r.camps.length?"pointer":"default"}}>
+        <td style={{...td,fontWeight:700}}>{r.a.account_name||r.a.account_id}</td><td style={{...td,color:r.a.client?C.text:C.textM}}>{r.a.client||"غير مربوط"}</td><td style={td}>{r.a.currency||"-"}</td>
+        <td style={td}>{r.days?n(r.t.spend,2):"-"}</td><td style={td}>{r.days?n(r.t.impressions):"-"}</td><td style={td}>{r.days?n(r.t.clicks):"-"}</td><td style={td}>{r.days?n(r.t.purchases):"-"}</td>
+        <td style={{...td,color:C.textM}}>{r.a.last_synced_at?new Date(r.a.last_synced_at).toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"-"}</td></tr>
+        {open===r.a.id&&r.camps.map(c=><tr key={c.name} style={{background:"rgba(255,255,255,0.03)"}}><td style={{...td,paddingRight:24,color:C.textS}} colSpan={3}>↳ {c.name}</td><td style={td}>{n(c.spend,2)}</td><td style={td}>{n(c.impressions)}</td><td style={td}>{n(c.clicks)}</td><td style={td}>{n(c.purchases)}</td><td style={td}></td></tr>)}</Fragment>)}</tbody></table></div>
+      <div style={{color:C.textM,fontSize:11,marginTop:8}}>الأيام المحسوبة: آخر {days} يوم منتهي. اضغط على الحساب لرؤية الحملات. الحسابات غير المربوطة لا تُسحب أرقامها.</div>
+    </>}
+  </div>);
+}
+
 function WeeklyReports({currentUser}){
   const [weeks,setWeeks]=useState([]);const [we,setWe]=useState("");const [rows,setRows]=useState([]);const [admin,setAdmin]=useState(false);
   const [loading,setLoading]=useState(true);const [err,setErr]=useState("");const [msg,setMsg]=useState("");const [q,setQ]=useState("");const [staff,setStaff]=useState("");const [view,setView]=useState(null);
@@ -4767,6 +4797,7 @@ export default function App(){
     />,
     "media-renewals": <MediaRenewalsCRM users={users} currentUser={user}/>,
     "weekly-reports": <WeeklyReports currentUser={user}/>,
+    "meta": <MetaTab/>,
     campaigns: <Campaigns
       campaigns={campaigns}
       setCampaigns={(fn) => {
