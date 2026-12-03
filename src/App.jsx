@@ -2740,10 +2740,10 @@ async function wrMakePDF(rep){
     try{await f.contentDocument.fonts.ready;}catch(e){}
     await new Promise(r=>setTimeout(r,800));
     const el=f.contentDocument.querySelector(".page")||f.contentDocument.body;
-    {const pH=900*297/210;const h0=el.scrollHeight;el.style.width="900px";el.style.minHeight=(Math.max(1,Math.ceil((h0-6)/pH))*pH)+"px";await new Promise(r=>setTimeout(r,200));}
+    const pH=900*297/210;const h0=el.scrollHeight;const single=h0<=pH*1.12;el.style.width="900px";el.style.minHeight=(single?Math.max(h0,pH):Math.ceil((h0-6)/pH)*pH)+"px";await new Promise(r=>setTimeout(r,200));
     const cv=await window.html2canvas(el,{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:900});
     const pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4"});const pw=210,ph=297,pxH=Math.floor(cv.width*ph/pw);let n=0;
-    for(let y=0;y<cv.height;y+=pxH){const h=Math.min(pxH,cv.height-y);const c=document.createElement("canvas");c.width=cv.width;c.height=h;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,h);g.drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);if(n++)pdf.addPage();pdf.addImage(c.toDataURL("image/jpeg",0.92),"JPEG",0,0,pw,h*pw/cv.width);}
+    if(single){const hh=cv.height*pw/cv.width;const sc=hh>ph?ph/hh:1;pdf.addImage(cv.toDataURL("image/jpeg",0.92),"JPEG",(pw-pw*sc)/2,0,pw*sc,hh*sc);}else for(let y=0;y<cv.height-8;y+=pxH){const h=Math.min(pxH,cv.height-y);const c=document.createElement("canvas");c.width=cv.width;c.height=h;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,h);g.drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);if(n++)pdf.addPage();pdf.addImage(c.toDataURL("image/jpeg",0.92),"JPEG",0,0,pw,h*pw/cv.width);}
     pdf.save(wrFileBase(rep)+".pdf");
   }finally{f.remove();}
 }
