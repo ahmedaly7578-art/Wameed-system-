@@ -2725,7 +2725,7 @@ function wrTotals(rows){const t={spend:0,impressions:0,clicks:0,purchases:0,reve
 function wrByCur(list){const m={};list.forEach(r=>{const k=r.currency||"—";(m[k]=m[k]||[]).push(r);});return m;}
 const wrActive=rows=>(rows||[]).filter(r=>(+r.spend||0)||(+r.impressions||0)||(+r.clicks||0)||(+r.purchases||0));
 const wrLoadScript=(src,key)=>window[key]?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement("script");sc.src=src;sc.onload=ok;sc.onerror=()=>no(new Error("تعذر تحميل المكتبة"));document.head.appendChild(sc);});
-const wrFileBase=r=>`weekly-${String(r.client_name||"client").replace(/[^\w\u0600-\u06FF]+/g,"_")}-${r.week_end}`;
+const wrFileBase=r=>`${String(r.client_name||"client").replace(/[^\w\u0600-\u06FF]+/g,"_").replace(/^_+|_+$/g,"")}_${r.week_start}_to_${r.week_end}`;
 async function wrMakePDF(rep){
   await wrLoadScript("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js","html2canvas");
   await wrLoadScript("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js","jspdf");
