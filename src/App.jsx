@@ -3215,7 +3215,9 @@ function AccStats({a,auto}){
   );
 }
 
-function BusinessesTab({adAccounts,clients,onLinkAccount,onConnectMeta,onConnectSnap,onSyncNow,onSyncRange,metaSyncing,isAdmin}){
+function BusinessesTab({adAccounts:adAccountsAll,clients,onLinkAccount,onConnectMeta,onConnectSnap,onSyncNow,onSyncRange,metaSyncing,isAdmin}){
+  const [q,setQ]=useState(""),[pf,setPf]=useState("all");
+  const adAccounts=adAccountsAll.filter(a=>(pf==="all"||a.platform===pf)&&(!q||(((a.account_name||"")+" "+a.account_id+" "+((clients.find(c=>c.id===a.client_id)||{}).name||"")).toLowerCase().includes(q.toLowerCase()))));
   const [rangeFrom,setRangeFrom]=useState("");
   const [rangeTo,setRangeTo]=useState("");
   const linked=adAccounts.filter(a=>a.client_id);
@@ -3237,12 +3239,10 @@ function BusinessesTab({adAccounts,clients,onLinkAccount,onConnectMeta,onConnect
             <span style={{width:7,height:7,borderRadius:"50%",background:statusColor,display:"inline-block"}}/>
             {statusLabel}
           </div>
-          <select value={a.client_id||""} onChange={e=>onLinkAccount(a.id, e.target.value||null)}
-            style={{padding:"8px 12px",background:C.bgCard,border:`1px solid ${C.border}`,borderRadius:10,color:C.text,fontSize:12,fontFamily:"Cairo",outline:"none",minWidth:160}}>
-            <option value="">— Select client —</option>
-            {clients.map(c=>
-              <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <input key={a.id+"|"+(a.client_id||"")} list="wm-clients-dl" defaultValue={client?client.name:""} placeholder="🔎 Search client to link..."
+            onChange={e=>{const c=clients.find(x=>x.name===e.target.value);if(c&&c.id!==a.client_id)onLinkAccount(a.id,c.id);}}
+            style={{padding:"8px 12px",background:C.bgCard,border:`1px solid ${C.border}`,borderRadius:10,color:C.text,fontSize:12,fontFamily:"Cairo",outline:"none",minWidth:200}}/>
+          {a.client_id&&<button onClick={()=>onLinkAccount(a.id,null)} title="Unlink" style={{padding:"7px 10px",borderRadius:9,background:"transparent",border:`1px solid ${C.border}`,color:C.textS,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}}>✕ Unlink</button>}
           {isAdmin && a.client_id && (
             <button onClick={()=>onSyncNow(a.id)} disabled={metaSyncing} title="Sync numbers now"
               style={{padding:"7px 12px",borderRadius:9,background:`${C.blue}15`,border:`1px solid ${C.blue}35`,color:C.blue,fontSize:11,fontWeight:600,cursor:metaSyncing?"not-allowed":"pointer",opacity:metaSyncing?0.6:1,fontFamily:"Cairo"}}>🔄 Sync</button>
@@ -3255,6 +3255,11 @@ function BusinessesTab({adAccounts,clients,onLinkAccount,onConnectMeta,onConnect
   };
   return(
     <div>
+      <datalist id="wm-clients-dl">{clients.map(c=><option key={c.id} value={c.name}/>)}</datalist>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:14}}>
+        {[["all","All"],["Snapchat","👻 Snapchat"],["TikTok","🎵 TikTok"],["Meta","📘 Meta"]].map(([k,l])=><button key={k} onClick={()=>setPf(k)} style={{padding:"7px 14px",borderRadius:10,border:`1px solid ${C.border}`,background:pf===k?C.grad:"transparent",color:C.text,fontFamily:"Cairo",fontSize:12,cursor:"pointer"}}>{l}{k==="all"?` (${adAccountsAll.length})`:` (${adAccountsAll.filter(a=>a.platform===k).length})`}</button>)}
+        <input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔎 Search account or client..." style={{flex:1,minWidth:220,padding:"8px 14px",background:C.bgCard,border:`1px solid ${C.border}`,borderRadius:10,color:C.text,fontSize:12,fontFamily:"Cairo",outline:"none"}}/>
+      </div>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:18,flexWrap:"wrap",gap:10}}>
         <div style={{color:C.textS,fontSize:12}}>
           {adAccounts.length===0 ? "No ad accounts connected yet." : `${linked.length} Linked · ${unlinked.length} No client`}
