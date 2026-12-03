@@ -2739,6 +2739,8 @@ async function wrMakePDF(rep){
     await new Promise(res=>{f.onload=res;f.srcdoc=wrBuildHTML(rep).replace("</head>",'<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap" rel="stylesheet"></head>');});
     try{await f.contentDocument.fonts.ready;}catch(e){}
     await new Promise(r=>setTimeout(r,800));
+    const pgs=[...f.contentDocument.querySelectorAll(".pg")];
+    if(pgs.length){const dp=new window.jspdf.jsPDF({unit:"mm",format:"a4"});for(let i=0;i<pgs.length;i++){const cv0=await window.html2canvas(pgs[i],{scale:2,useCORS:true,backgroundColor:"#020F2E",windowWidth:900});if(i)dp.addPage();dp.addImage(cv0.toDataURL("image/jpeg",0.92),"JPEG",0,0,210,297);}dp.save(wrFileBase(rep)+".pdf");return;}
     const el=f.contentDocument.querySelector(".page")||f.contentDocument.body;
     const pH=900*297/210;const h0=el.scrollHeight;const single=h0<=pH*1.12;el.style.width="900px";el.style.minHeight=(single?Math.max(h0,pH):Math.ceil((h0-6)/pH)*pH)+"px";await new Promise(r=>setTimeout(r,200));
     const cv=await window.html2canvas(el,{scale:2,useCORS:true,backgroundColor:"#ffffff",windowWidth:900});
@@ -2769,12 +2771,65 @@ async function wrMakePPTX(rep){
       sl2.addTable([hdr,...body],{x:0.4,y:1.5,w:12.5,colW:[3.6,1.3,1.4,1.3,1.1,1.4,1.4,1.0],rowH:0.42});}
   });
   const wk=wrWork(d);
-  if(wk.length){const lines=wk.map(x=>x.text);
+  if(!camps.length){await wrDarkSlides(P,rep,B,wk);}else if(wk.length){const lines=wk.map(x=>x.text);
     for(let i=0;i<lines.length;i+=8){const sl=P.addSlide();head(sl,"Work done this week");sl.addText(lines.slice(i,i+8).map(t=>({text:t.slice(0,300),options:{bullet:true,breakLine:true}})),{x:0.6,y:1.5,w:12.1,h:5.5,fontSize:14,color:"111827",fontFace:"Arial",valign:"top",align:"right",rtlMode:true});}}
   await P.writeFile({fileName:wrFileBase(rep)+".pptx"});
 }
+const wrImgSize=src=>new Promise(r=>{const im=new Image();im.onload=()=>r([im.naturalWidth||4,im.naturalHeight||3]);im.onerror=()=>r([4,3]);im.src=src;});
+function wrBuildDark(rep){
+  const B=rep.company?BRANDS[rep.company]:null;const d=rep.data||{};const wk=wrWork(d);
+  const logo=B&&B.logo?`<img class="lg" src="${B.logo}" alt="">`:`<div class="lgt">${B?B.en:""}</div>`;
+  const top=`<div class="bar"></div><div class="tag">قسم إدارة الحملات الإعلانية</div>${logo}`;
+  const per=6;const chunks=[];for(let i=0;i<wk.length;i+=per)chunks.push(wk.slice(i,i+per));if(!chunks.length)chunks.push([]);
+  const pages=chunks.map((c,i)=>`<div class="pg">${top}<h1>${i?"ما تم عمله (تابع)":"ما تم عمله"}</h1><div class="ln"></div><div class="sub">${wrEsc(wrTitle(rep.client_name))}</div><div class="wkr">التقرير الأسبوعي · ${wrDate(rep.week_start)} إلى ${wrDate(rep.week_end)}</div><div class="cards">${c.length?c.map(f=>`<div class="cd"><span class="dm"></span><div class="ct">${wrEsc(f.text)}</div></div>`).join(""):'<div class="cd"><span class="dm"></span><div class="ct" style="color:#9CA3C8">لا توجد متابعات مسجلة لهذا الأسبوع.</div></div>'}</div><div class="pf">${wrDate(rep.generated_at)} · أُنشئ تلقائياً</div></div>`);
+  const imgs=wk.flatMap(f=>f.images).map(x=>`<div class="pg">${top}<div class="im"><img src="${x}" alt=""></div></div>`);
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير أسبوعي - ${wrEsc(rep.client_name)}</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:Cairo,Tahoma,Arial,sans-serif;background:#374151}
+.pg{position:relative;width:900px;height:1273px;margin:0 auto 16px;background:#020F2E;color:#fff;overflow:hidden}
+.bar{position:absolute;top:0;left:0;right:0;height:8px;background:linear-gradient(90deg,#8B7EC8 50%,#C09BBF 50%)}
+.tag{position:absolute;top:8px;right:0;width:340px;height:84px;background:linear-gradient(90deg,#8B7EC8 55%,#C09BBF 55%);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px}
+.lg{position:absolute;top:16px;left:24px;height:60px;max-width:170px;object-fit:contain}.lgt{position:absolute;top:34px;left:24px;font-weight:800;letter-spacing:2px;font-size:14px}
+h1{position:absolute;top:140px;left:0;right:0;margin:0;text-align:center;font-size:58px;font-weight:800}
+.ln{position:absolute;top:240px;left:50%;margin-left:-150px;width:300px;height:7px;background:linear-gradient(90deg,#8B7EC8 50%,#C09BBF 50%)}
+.sub{position:absolute;top:268px;left:0;right:0;text-align:center;font-size:24px;font-weight:700}
+.wkr{position:absolute;top:312px;left:0;right:0;text-align:center;font-size:15px;color:#C09BBF}
+.cards{position:absolute;top:380px;left:56px;right:56px}
+.cd{position:relative;background:#0B1B44;border:1px solid #17306A;border-left:6px solid #C09BBF;padding:24px 30px 24px 70px;margin-bottom:20px}
+.dm{position:absolute;left:30px;top:50%;margin-top:-6px;width:12px;height:12px;background:#C09BBF;transform:rotate(45deg)}
+.ct{font-size:23px;line-height:1.8;text-align:right}
+.pf{position:absolute;bottom:24px;left:0;right:0;text-align:center;font-size:12px;color:#7480A8}
+.im{position:absolute;top:130px;bottom:70px;left:50px;right:50px;display:flex;align-items:center;justify-content:center}.im img{max-width:100%;max-height:100%;border:1px solid #17306A}
+</style></head><body>${pages.join("")}${imgs.join("")}</body></html>`;
+}
+async function wrDarkSlides(P,rep,B,wk){
+  const lg=B&&B.logo&&/^data:image/.test(B.logo)?B.logo:null;const ld=lg?await wrImgSize(lg):null;
+  const raw=x=>x.replace(/^data:/,"");
+  const base=()=>{const sl=P.addSlide();sl.background={color:"020F2E"};
+    sl.addShape(P.ShapeType.rect,{x:0,y:0,w:6.665,h:0.08,fill:{color:"8B7EC8"},line:{color:"8B7EC8",width:0}});
+    sl.addShape(P.ShapeType.rect,{x:6.665,y:0,w:6.665,h:0.08,fill:{color:"C09BBF"},line:{color:"C09BBF",width:0}});
+    sl.addShape(P.ShapeType.rect,{x:8.1,y:0.08,w:2.9,h:0.95,fill:{color:"8B7EC8"},line:{color:"8B7EC8",width:0}});
+    sl.addShape(P.ShapeType.rect,{x:11,y:0.08,w:2.33,h:0.95,fill:{color:"C09BBF"},line:{color:"C09BBF",width:0}});
+    sl.addText("قسم إدارة الحملات الإعلانية",{x:8.1,y:0.08,w:5.23,h:0.95,fontSize:14,bold:true,color:"FFFFFF",align:"center",valign:"middle",fontFace:"Arial",rtlMode:true});
+    if(lg){const h=0.7;const w=Math.min(2,h*ld[0]/ld[1]);sl.addImage({data:raw(lg),x:0.3,y:0.2,w,h:w*ld[1]/ld[0]});}
+    else if(B)sl.addText(B.en,{x:0.3,y:0.3,w:3,h:0.5,fontSize:14,bold:true,color:"FFFFFF",fontFace:"Arial",charSpacing:3});
+    return sl;};
+  const per=4;const chunks=[];for(let i=0;i<wk.length;i+=per)chunks.push(wk.slice(i,i+per));if(!chunks.length)chunks.push([]);
+  chunks.forEach((c,i)=>{const sl=base();
+    sl.addText(i?"ما تم عمله (تابع)":"ما تم عمله",{x:0,y:1.1,w:13.33,h:0.9,fontSize:40,bold:true,color:"FFFFFF",align:"center",valign:"middle",fontFace:"Arial",rtlMode:true});
+    sl.addShape(P.ShapeType.rect,{x:5.07,y:2.02,w:1.6,h:0.07,fill:{color:"8B7EC8"},line:{color:"8B7EC8",width:0}});
+    sl.addShape(P.ShapeType.rect,{x:6.67,y:2.02,w:1.6,h:0.07,fill:{color:"C09BBF"},line:{color:"C09BBF",width:0}});
+    sl.addText(`${wrTitle(rep.client_name)}  ·  ${wrDate(rep.week_start)} - ${wrDate(rep.week_end)}`,{x:0.6,y:2.2,w:12.1,h:0.45,fontSize:16,color:"C09BBF",align:"center",valign:"middle",fontFace:"Arial",rtlMode:true});
+    (c.length?c.map(f=>f.text):["لا توجد متابعات مسجلة لهذا الأسبوع."]).forEach((t,k)=>{const y=2.85+k*1.05;
+      sl.addShape(P.ShapeType.rect,{x:0.6,y,w:12.1,h:0.9,fill:{color:"0B1B44"},line:{color:"17306A",width:1}});
+      sl.addShape(P.ShapeType.rect,{x:0.6,y,w:0.07,h:0.9,fill:{color:"C09BBF"},line:{color:"C09BBF",width:0}});
+      sl.addShape(P.ShapeType.diamond,{x:1.0,y:y+0.34,w:0.22,h:0.22,fill:{color:"C09BBF"},line:{color:"C09BBF",width:0}});
+      sl.addText(t.slice(0,260),{x:1.5,y,w:11.0,h:0.9,fontSize:20,color:"FFFFFF",align:"right",valign:"middle",fontFace:"Arial",rtlMode:true});});
+  });
+  for(const x of wk.flatMap(f=>f.images)){const sl=base();const [iw,ih]=await wrImgSize(x);const bw=11.9,bh=5.8;let w=bw,h=w*ih/iw;if(h>bh){h=bh;w=h*iw/ih;}sl.addImage({data:raw(x),x:(13.33-w)/2,y:1.3+(bh-h)/2,w,h});}
+}
 function wrBuildHTML(rep){
   const B=rep.company?BRANDS[rep.company]:null;const d=rep.data||{};
+  if(!wrActive(d.campaigns).length)return wrBuildDark(rep);
   const bg=B?B.bg:"linear-gradient(135deg,#374151,#1F2937)",ac=B?B.accent:"#9CA3AF",fg=B?B.fg:"#FFFFFF";
   const camps=wrActive(d.campaigns),daily=d.daily||[];
   const cur=wrByCur(camps);
