@@ -2794,8 +2794,8 @@ function wrBuildDark(rep){
   const logo=B&&B.logo?`<img class="lg" src="${B.logo}" alt="">`:`<div class="lgt">${B?B.en:""}</div>`;
   const top=`<div class="bar"></div><div class="tag">قسم إدارة الحملات الإعلانية</div>${logo}`;
   const per=6;const chunks=[];for(let i=0;i<wk.length;i+=per)chunks.push(wk.slice(i,i+per));if(!chunks.length)chunks.push([]);
-  const pages=chunks.map((c,i)=>`<div class="pg">${top}<h1>${i?"ما تم عمله (تابع)":"ما تم عمله"}</h1><div class="ln"></div><div class="sub">${wrEsc(wrTitle(rep.client_name))}</div><div class="wkr">التقرير الأسبوعي · ${wrDate(rep.week_start)} إلى ${wrDate(rep.week_end)}</div><div class="cards">${c.length?c.map(f=>`<div class="cd"><span class="dm"></span><div class="ct">${wrEsc(f.text)}</div></div>`).join(""):'<div class="cd"><span class="dm"></span><div class="ct" style="color:#9CA3C8">لا توجد متابعات مسجلة لهذا الأسبوع.</div></div>'}</div><div class="pf">${wrDate(rep.generated_at)} · أُنشئ تلقائياً</div></div>`);
-  const imgs=wk.flatMap(f=>f.images).map(x=>`<div class="pg">${top}<div class="im"><img src="${x}" alt=""></div></div>`);
+  const pages=chunks.map((c,i)=>`<div class="pg">${top}<h1>${i?"ما تم عمله (تابع)":"ما تم عمله"}</h1><div class="ln"></div><div class="sub" dir="auto">${wrEsc(wrTitle(rep.client_name))}</div><div class="wkr">التقرير الأسبوعي · ${wrDate(rep.week_start)} إلى ${wrDate(rep.week_end)}</div><div class="cards">${c.length?c.map(f=>`<div class="cd"><span class="dm"></span><div class="ct">${wrEsc(f.text)}</div></div>`).join(""):'<div class="cd"><span class="dm"></span><div class="ct" style="color:#9CA3C8">لا توجد متابعات مسجلة لهذا الأسبوع.</div></div>'}</div><div class="pf">${wrDate(rep.generated_at)} · أُنشئ تلقائياً</div></div>`);
+  const imgs=wk.flatMap(f=>f.images).map(x=>`<div class="pg">${top}<div class="im" style="background:url(${x}) center top/contain no-repeat"></div></div>`);
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>تقرير أسبوعي - ${wrEsc(rep.client_name)}</title><style>
 *{box-sizing:border-box}body{margin:0;font-family:Cairo,Tahoma,Arial,sans-serif;background:#374151}
 .pg{position:relative;width:900px;height:1273px;margin:0 auto 16px;background:${P.bg};color:#fff;overflow:hidden}
@@ -2811,7 +2811,7 @@ h1{position:absolute;top:140px;left:0;right:0;margin:0;text-align:center;font-si
 .dm{position:absolute;left:30px;top:50%;margin-top:-6px;width:12px;height:12px;background:${P.b};transform:rotate(45deg)}
 .ct{font-size:26px;line-height:1.7;text-align:right}
 .pf{position:absolute;bottom:24px;left:0;right:0;text-align:center;font-size:12px;color:#7480A8}
-.im{position:absolute;top:108px;bottom:24px;left:18px;right:18px}.im img{width:100%;height:100%;object-fit:contain}
+.im{position:absolute;top:136px;bottom:24px;left:18px;right:18px}
 </style></head><body>${pages.join("")}${imgs.join("")}</body></html>`;
 }
 async function wrDarkSlides(P,rep,B,wk){
@@ -2832,7 +2832,7 @@ async function wrDarkSlides(P,rep,B,wk){
     sl.addText(i?"ما تم عمله (تابع)":"ما تم عمله",{x:0,y:1.1,w:13.33,h:0.9,fontSize:40,bold:true,color:"FFFFFF",align:"center",valign:"middle",fontFace:"Arial",rtlMode:true});
     sl.addShape(P.ShapeType.rect,{x:5.07,y:2.02,w:1.6,h:0.07,fill:{color:PA},line:{color:PA,width:0}});
     sl.addShape(P.ShapeType.rect,{x:6.67,y:2.02,w:1.6,h:0.07,fill:{color:PB},line:{color:PB,width:0}});
-    sl.addText(`${wrTitle(rep.client_name)}  ·  ${wrDate(rep.week_start)} - ${wrDate(rep.week_end)}`,{x:0.6,y:2.2,w:12.1,h:0.45,fontSize:16,color:PB,align:"center",valign:"middle",fontFace:"Arial",rtlMode:true});
+    const nm=wrTitle(rep.client_name);const nmLat=/^[\x00-\x7F]/.test(nm.trim());sl.addText(nm,{x:0.6,y:2.12,w:12.1,h:0.36,fontSize:16,bold:true,color:"FFFFFF",align:"center",valign:"middle",fontFace:"Arial",rtlMode:!nmLat});sl.addText(`${wrDate(rep.week_start)} - ${wrDate(rep.week_end)}`,{x:0.6,y:2.47,w:12.1,h:0.3,fontSize:12,color:PB,align:"center",valign:"middle",fontFace:"Arial",rtlMode:false});
     (c.length?c.map(f=>f.text):["لا توجد متابعات مسجلة لهذا الأسبوع."]).forEach((t,k)=>{const y=2.85+k*1.05;
       sl.addShape(P.ShapeType.rect,{x:0.6,y,w:12.1,h:0.9,fill:{color:PCARD},line:{color:PBD,width:1}});
       sl.addShape(P.ShapeType.rect,{x:0.6,y,w:0.07,h:0.9,fill:{color:PB},line:{color:PB,width:0}});
