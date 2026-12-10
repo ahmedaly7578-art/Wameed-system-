@@ -2946,7 +2946,7 @@ const wrPro=(t)=>{
   const A="(?<![\\u0621-\\u064A])",Z="(?![\\u0621-\\u064A])";
   const R=(w)=>new RegExp(A+w+Z,"g");
   const subs=[[/جاري /g,"جارٍ "],[R("علي"),"على"],[R("فى"),"في"],[/ارسال/g,"إرسال"],[/اطلاق/g,"إطلاق"],[/ايقاف/g,"إيقاف"],[/الاعلاني/g,"الإعلاني"],[/اعلان/g,"إعلان"],[/الارسال/g,"الإرسال"],[/الابلاغ/g,"الإبلاغ"],
-   [/الحمله/g,"الحملة"],[R("حمله"),"حملة"],[/جديده/g,"جديدة"],[/المديونيه/g,"المديونية"],[R("مديونيه"),"مديونية"],[/موافقه/g,"موافقة"],[/مراجعه/g,"مراجعة"],[/متابعه/g,"متابعة"],[/الخاصه/g,"الخاصة"],[/مشكله/g,"مشكلة"],
+   [/الحمله/g,"الحملة"],[/الحلمه/g,"الحملة"],[/الاعلانيه/g,"الإعلانية"],[/الإعلانيه/g,"الإعلانية"],[/الاعلانى/g,"الإعلاني"],[R("حمله"),"حملة"],[/جديده/g,"جديدة"],[/المديونيه/g,"المديونية"],[R("مديونيه"),"مديونية"],[/موافقه/g,"موافقة"],[/مراجعه/g,"مراجعة"],[/متابعه/g,"متابعة"],[/الخاصه/g,"الخاصة"],[/مشكله/g,"مشكلة"],
    [/الفيزا/g,"بطاقة الدفع"],[R("تاسك"),"مهمة"],[/التاسك/g,"المهمة"],
    [/(?:ال)?تراك[سي]*ين[جح]|(?:ال)?تراكنج|التراتكينج/g,"التتبع"],[/اب ?فلاير|apps ?flyer/gi,"AppsFlyer"],
    [/الفيديوز/g,"الفيديوهات"],[/فديوز/g,"فيديوهات"],[/جوجل ادز|وجل ادز/g,"Google Ads"],[/تيك توك/g,"TikTok"],[R("ميتا"),"Meta"],[/سناب شات/g,"Snapchat"],[/الدرايف/g,"Google Drive"],
@@ -2958,8 +2958,61 @@ const wrPro=(t)=>{
 };
 
 
-const wrWork=d=>{const out=[];const add=(t,imgs)=>{t=wrSent(t);if(!t)return;const tk=wrNorm(t);const hasI=imgs&&imgs.length;if(!hasI){const j=out.findIndex(o=>!o.images.length&&(o.tk.join(" ")===tk.join(" ")||(o.tk.length>=3&&tk.length>=3&&wrSim(o.tk,tk)>=0.75)));if(j>=0){if(tk.length>out[j].tk.length&&out[j].tk.every(w=>tk.includes(w)))out[j]={text:t,images:[],tk};return;}}out.push({text:t,images:imgs||[],tk});};
-  (d.follow_ups||[]).forEach(f=>add(f.text,(f.images||[]).filter(x=>/^data:image\//.test(x))));(d.notes||[]).forEach(f=>add((f.title?f.title+" - ":"")+(f.content||"")));(d.tasks||[]).forEach(f=>add(f.title));return out.map(o=>({...o,text:wrPro(o.text)}));};
+const WR_CMP_STOP=new Set(["تم","يتم","هيتم","جاري","جار","جارى","في","فى","علي","على","من","عن","مع","الي","الى","و","ثم","لسه","لسة","هو","هي"]);
+const wrCmp=tk=>tk.filter(w=>!WR_CMP_STOP.has(w));
+const wrTokEq=(a,b)=>{if(a===b)return true;if(a.length>=4&&b.length>=4&&wrLev1(a,b))return true;if(a.length>=4&&a.length===b.length){const s1=[...a].sort().join(""),s2=[...b].sort().join("");if(s1===s2)return true;}return false;};
+const WR_AUX=new Set(["تم","يتم","هيتم","جاري","جار","جارى","في","فى","لسه","لسة","مستني","مستنيه","مستنية","و","ثم"]);
+const WR_PREVSTOP=new Set(["سير","من","على","علي","في","فى","عن","مع","الى","إلى","او","أو","ثم","و"]);
+const WR_START=new Set(["يتم","هيتم","العمل","عمل","متابعه","متابعة","دخول","ارسال","إرسال","تصميم","تصاميم","اطلاق","إطلاق","ايقاف","إيقاف","تحديث","رفع","تنزيل","نشر","تجهيز","تعديل","شحن","دفع","اعتماد","مراجعه","مراجعة","انتظار","دراسه","دراسة","تخطيط"]);
+const wrClauses=t=>{
+  const w=wrClean(t).replace(/[،,؛;]+/g," ").split(" ").filter(Boolean);
+  const parts=[];let cur=[];
+  for(let i=0;i<w.length;i++){
+    const tok=w[i].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,"");
+    if(cur.length>=2&&WR_START.has(tok)&&!WR_AUX.has(cur[cur.length-1])&&!WR_PREVSTOP.has(cur[cur.length-1])){parts.push(cur.join(" "));cur=[w[i]];}
+    else cur.push(w[i]);
+  }
+  if(cur.length)parts.push(cur.join(" "));
+  return parts.length?parts.map(x=>x.trim()).filter(Boolean):[wrClean(t)];
+};
+const wrCovers=(small,big)=>small.length>=2&&small.every(x=>big.some(y=>wrTokEq(x,y)));
+const wrWork=d=>{
+  const raw=[];
+  (d.follow_ups||[]).forEach(f=>raw.push({t:f.text,imgs:(f.images||[]).filter(x=>/^data:image\//.test(x))}));
+  (d.notes||[]).forEach(f=>raw.push({t:(f.title?f.title+" - ":"")+(f.content||""),imgs:[]}));
+  (d.tasks||[]).forEach(f=>raw.push({t:f.title,imgs:[]}));
+  const notes=[];
+  raw.forEach(r=>{
+    const t=wrSent(r.t); if(!t)return;
+    const curated=WR_PRO_MAP.has(wrProN(t));
+    const cl=(curated?[t]:wrClauses(t)).map(c=>({t:c,tk:wrNorm(c),cmp:wrCmp(wrNorm(c))}));
+    notes.push({t,imgs:r.imgs,tk:wrNorm(t),cl});
+  });
+  const out=[];
+  const push=(t,imgs)=>{
+    t=wrSent(t); if(!t)return;
+    const tk=wrNorm(t), cmp=wrCmp(tk); if(!tk.length)return;
+    const hasI=imgs&&imgs.length;
+    if(!hasI){
+      const j=out.findIndex(o=>{
+        if(o.images.length)return false;
+        if(o.tk.join(" ")===tk.join(" "))return true;
+        const a=o.cmp,b=cmp;
+        if(wrCovers(a.length<=b.length?a:b,a.length<=b.length?b:a))return true;
+        return a.length>=3&&b.length>=3&&wrSim(a,b)>=0.75;
+      });
+      if(j>=0){
+        const bigger=cmp.length>out[j].cmp.length&&out[j].cmp.every(x=>cmp.some(y=>wrTokEq(x,y)));
+        if(bigger)out[j]={text:t,images:[],tk,cmp};
+        return;
+      }
+    }
+    out.push({text:t,images:imgs||[],tk,cmp});
+  };
+  notes.forEach(n=>n.cl.forEach((c,i)=>push(c.t,i===0?n.imgs:null)));
+  return out.map(o=>({...o,text:wrPro(o.text)}));
+};
+
 const wrFileBase=r=>`${String(r.client_name||"client").replace(/[^\w\u0600-\u06FF]+/g,"_").replace(/^_+|_+$/g,"")}_${r.week_start}_to_${r.week_end}`;
 async function wrMakePDF(rep){
   await wrLoadScript("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js","html2canvas");
