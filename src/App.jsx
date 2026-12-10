@@ -3129,7 +3129,7 @@ function wrBuildHTML(rep){
   const B=rep.company?BRANDS[rep.company]:null;const d=rep.data||{};
   if(!wrActive(d.campaigns).length)return wrBuildDark(rep);
   const bg=B?B.bg:"linear-gradient(135deg,#374151,#1F2937)",ac=B?B.accent:"#9CA3AF",fg=B?B.fg:"#FFFFFF";
-  const camps=wrActive(d.campaigns),daily=d.daily||[];
+  const camps=wrActive(d.campaigns),daily=(d.daily||[]).filter(r=>(+r.spend||0)>0||(+r.impressions||0)>0);
   const cur=wrByCur(camps);
   const kpis=Object.entries(cur).map(([c,rows])=>{const t=wrTotals(rows);
     const items=wrItems(rows,c);
