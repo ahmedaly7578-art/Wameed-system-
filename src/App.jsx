@@ -3013,7 +3013,7 @@ const wrWork=d=>{
     out.push({text:t,images:imgs||[],tk,cmp});
   };
   notes.forEach(n=>n.cl.forEach((c,i)=>push(c.t,i===0?n.imgs:null)));
-  return out.map(o=>({...o,text:wrPro(o.text)}));
+  return out.map(o=>({...o,text:String(o.text||"").trim()}));
 };
 
 const wrFileBase=r=>`${String(r.client_name||"client").replace(/[^\w\u0600-\u06FF]+/g,"_").replace(/^_+|_+$/g,"")}_${r.week_start}_to_${r.week_end}`;
