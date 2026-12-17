@@ -7,6 +7,7 @@ const RL={admin:"مدير النظام",media_buyer:"Media Buyer",social_media:"
 const SL={active:"نشط",hold:"موقوف",cancelled:"ملغي",pending:"قيد التفعيل"};
 const SC={active:C.green,hold:C.orange,cancelled:C.red,pending:C.blue};
 const PLATS=["Meta","Snapchat","TikTok","Google","YouTube","X"];
+const platsOf=(map,id)=>{const a=(map&&map[String(id)])||[];return [...new Set(a)].sort((x,y)=>{const ix=PLATS.indexOf(x),iy=PLATS.indexOf(y);return (ix<0?99:ix)-(iy<0?99:iy)||String(x).localeCompare(String(y));});};
 
 // ─── Meta (Facebook) OAuth — public values only, never put the App Secret here ──
 // App ID isn't sensitive (it's visible in the OAuth URL anyway), but you still
@@ -1138,7 +1139,7 @@ function ClientShots({client,currentUser}){
     </div>);
 }
 
-function ClientDetail({currentUser,c,users,clients,onBack,notes,setNotes,satisfaction,campaigns,setClients,adAccounts=[]}){
+function ClientDetail({currentUser,c,users,clients,onBack,notes,setNotes,satisfaction,campaigns,setClients,adAccounts=[],clientPlats={}}){
   const [tab,setTab]=useState("overview");
   const [credOpen,setCredOpen]=useState(false);
   const [credF,setCredF]=useState({email:c?.email||"",password:c?.password||""});
@@ -1285,7 +1286,7 @@ function ClientDetail({currentUser,c,users,clients,onBack,notes,setNotes,satisfa
               <div style={{color:C.text,fontSize:14,fontWeight:700,marginBottom:14}}>معلومات العميل</div>
               {[
                 ["الباقة",c.pkg?`${c.pkg.toLocaleString()} SAR/شهر`:"غير محددة"],
-                ["المنصات",(c.platforms||[]).join(" · ")||"—"],
+                ["المنصات",platsOf(clientPlats,c.id).join(" · ")||"—"],
                 ["Media Buyer",mb?.name||"—"],
                 ["Social Media",sm?.name||"—"],
                 ["Account Manager",am?.name||"—"],
@@ -1904,7 +1905,7 @@ function DailyReport({clients,currentUser}){
   );
 }
 
-function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns,currentUser,adAccounts=[]}){
+function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns,currentUser,adAccounts=[],clientPlats={}}){
   const [filter,setFilter]=useState("all");
   const [search,setSearch]=useState("");
   const [addOpen,setAddOpen]=useState(false);
@@ -1937,6 +1938,7 @@ function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns
       campaigns={campaigns||[]}
       setClients={setClients}
       adAccounts={adAccounts}
+      clientPlats={clientPlats}
     />
   );
 
@@ -1981,7 +1983,7 @@ function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns
                         <td style={{padding:"12px 14px"}}><div style={{color:C.text,fontSize:13,fontWeight:600}}>{c.name}</div></td>
                         <td style={{padding:"12px 14px"}}><Bdg label={SL[c.status]||"—"} color={SC[c.status]||C.textM}/></td>
                         <td style={{padding:"12px 14px",color:C.textS,fontSize:13}}>{c.pkg?`${c.pkg.toLocaleString()} SAR`:"—"}</td>
-                        <td style={{padding:"12px 14px"}}><div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{(c.platforms||[]).map(p=><PT key={p} name={p}/>)}</div></td>
+                        <td style={{padding:"12px 14px"}}><div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{platsOf(clientPlats,c.id).length?platsOf(clientPlats,c.id).map(p=><PT key={p} name={p}/>):<span style={{color:C.textM,fontSize:11}}>—</span>}</div></td>
                         <td style={{padding:"12px 14px",color:C.textS,fontSize:12}}>{mb?.name||"—"}</td>
                         <td style={{padding:"12px 14px"}}><span style={{color:(c.roas||0)>=3?C.green:C.orange,fontWeight:700,fontSize:14}}>{c.roas||"—"}</span></td>
                         <td style={{padding:"12px 14px"}}><span style={{color:!c.end?C.textM:d<=7?C.red:d<=14?C.orange:C.textS,fontSize:12,fontWeight:600}}>{!c.end?"—":d>0?`${d} يوم`:"انتهى"}</span></td>
@@ -4583,6 +4585,8 @@ export default function App(){
   const setFollowups = mk("w_followups", setFollowupsRaw);
   const setCampaigns = mk("w_campaigns", setCampaignsRaw);
   const setAdAccounts = mk("w_adAccounts", setAdAccountsRaw);
+  const [clientPlats, setClientPlats] = useState({});
+  useEffect(()=>{let ok=true;(async()=>{try{if(!window.__SB)return;const {data}=await window.__SB.from("ad_accounts").select("client_id,platform").not("client_id","is",null);if(!ok||!data)return;const m={};(data||[]).forEach(r=>{if(!r.client_id||!r.platform)return;const k=String(r.client_id);(m[k]=m[k]||[]).push(r.platform);});setClientPlats(m);}catch(e){}})();return()=>{ok=false};},[adAccounts]);
   const setTasks = mk("w_tasks", setTasksRaw);
   const setPayroll = mk("w_payroll", setPayrollRaw);
   const setSatisfaction = mk("w_satisfaction", setSatisfactionRaw);
@@ -4845,7 +4849,7 @@ export default function App(){
   const unread = notifs.filter(n => (!n.userId || n.userId === user?.id) && !n.read).length;
   const P = {
     dashboard: <Dashboard clients={clients} users={users} notifs={notifs} followups={followups} tasks={tasks} currentUser={user}/>,
-    clients: <Clients currentUser={user} adAccounts={adAccounts}
+    clients: <Clients currentUser={user} adAccounts={adAccounts} clientPlats={clientPlats}
       clients={clients}
       setClients={(fn) => {
         const prev = clients;
