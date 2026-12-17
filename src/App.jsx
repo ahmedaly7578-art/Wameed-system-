@@ -2993,7 +2993,7 @@ const wrWork=d=>{
   });
   const out=[];
   const push=(t,imgs)=>{
-    t=wrSent(t); if(!t)return;
+    t=wrClean(t); if(!t)return;
     const tk=wrNorm(t), cmp=wrCmp(tk); if(!tk.length)return;
     const hasI=imgs&&imgs.length;
     if(!hasI){
@@ -3012,7 +3012,7 @@ const wrWork=d=>{
     }
     out.push({text:t,images:imgs||[],tk,cmp});
   };
-  notes.forEach(n=>n.cl.forEach((c,i)=>push(c.t,i===0?n.imgs:null)));
+  notes.forEach(n=>push(n.t,n.imgs));
   return out.map(o=>({...o,text:String(o.text||"").trim()}));
 };
 
