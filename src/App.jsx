@@ -2986,7 +2986,7 @@ const wrWork=d=>{
   (d.tasks||[]).forEach(f=>raw.push({t:f.title,imgs:[]}));
   const notes=[];
   raw.forEach(r=>{
-    const t=wrSent(r.t); if(!t)return;
+    const t=wrClean(r.t); if(!t)return;
     const curated=WR_PRO_MAP.has(wrProN(t));
     const cl=(curated?[t]:wrClauses(t)).map(c=>({t:c,tk:wrNorm(c),cmp:wrCmp(wrNorm(c))}));
     notes.push({t,imgs:r.imgs,tk:wrNorm(t),cl});
