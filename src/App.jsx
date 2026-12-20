@@ -1908,6 +1908,7 @@ function DailyReport({clients,currentUser}){
 function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns,currentUser,adAccounts=[],clientPlats={}}){
   const [filter,setFilter]=useState("all");
   const [search,setSearch]=useState("");
+  const [mbFilter,setMbFilter]=useState("all");
   const [addOpen,setAddOpen]=useState(false);
   const [sel,setSel]=useState(null);
   const openClient=(c)=>{try{window.history.pushState({wmClient:c.id},"");}catch(e){}setSel(c);};
@@ -1919,8 +1920,10 @@ function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns
     if(sel)setSel(clients.find(c=>c.id===sel.id)||null);
   },[clients]);
 
+  const mbOptions=(()=>{const m=new Map();clients.forEach(c=>{if(c.mb)m.set(c.mb,(m.get(c.mb)||0)+1);});return [...m.entries()].map(([id,n])=>({id,name:(users.find(u=>u.id===id)?.name)||"—",n})).sort((a,b)=>String(a.name).localeCompare(String(b.name),"ar"));})();
   const filtered=clients.filter(c=>{
     if(filter!=="all"&&c.status!==filter)return false;
+    if(mbFilter!=="all"&&c.mb!==mbFilter)return false;
     const mb=users.find(u=>u.id===c.mb);
     if(search&&!c.name?.includes(search)&&!(mb?.name||"").includes(search))return false;
     return true;
@@ -1945,7 +1948,7 @@ function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns
   return(
     <div>
       <AddClientModal open={addOpen} onClose={()=>setAddOpen(false)} onAdd={cl=>setClients(p=>[...p,cl])} users={users} clients={clients}/>
-      <TB title="العملاء 👥" sub={`${clients.length} إجمالي · ${clients.filter(c=>c.status==="active").length} نشط · ${clients.filter(c=>c.email).length} لديهم بوابة`}>
+      <TB title="العملاء 👥" sub={`${filtered.length} إجمالي · ${filtered.filter(c=>c.status==="active").length} نشط · ${filtered.filter(c=>c.email).length} لديهم بوابة`}>
         {currentUser?.role==="admin"&&<Btn onClick={()=>setAddOpen(true)}>+ إضافة عميل</Btn>}
       </TB>
       <div className="wm-page" style={{padding:"0 32px"}}>
@@ -1954,6 +1957,10 @@ function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns
             <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="ابحث بالاسم أو MB..." style={{width:"100%",padding:"10px 16px 10px 36px",background:C.bgCard,border:`1px solid ${C.border}`,borderRadius:12,color:C.text,fontSize:13,fontFamily:"Cairo",outline:"none",boxSizing:"border-box"}}/>
             <span style={{position:"absolute",left:12,top:"50%",transform:"translateY(-50%)",color:C.textM}}>🔍</span>
           </div>
+          <select value={mbFilter} onChange={e=>setMbFilter(e.target.value)} title="فلتر الميديا باير" style={{padding:"9px 14px",background:C.bgCard,border:`1px solid ${C.border}`,borderRadius:12,color:mbFilter==="all"?C.textS:C.pink,fontSize:12.5,fontFamily:"Cairo",outline:"none",minWidth:170,cursor:"pointer"}}>
+            <option value="all">كل الميديا باير ({clients.length})</option>
+            {mbOptions.map(o=><option key={o.id} value={o.id}>{o.name} ({o.n})</option>)}
+          </select>
           {["all","active","hold","pending","cancelled"].map(s=>(
             <button key={s} onClick={()=>setFilter(s)} style={{padding:"9px 16px",borderRadius:20,fontFamily:"Cairo",fontSize:12,fontWeight:500,cursor:"pointer",border:"1px solid",background:filter===s?`${C.pink}18`:C.bgCard,color:filter===s?C.pink:C.textS,borderColor:filter===s?`${C.pink}44`:C.border}}>
               {s==="all"?"الكل":SL[s]}
