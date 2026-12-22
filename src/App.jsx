@@ -1031,7 +1031,7 @@ function AddClientModal({open,onClose,onAdd,users,clients}){
     if(f.email.trim()&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())){setErr("البريد الإلكتروني غير صحيح");return;}
     if(f.email.trim()&&f.password.length<8){setErr("كلمة مرور البوابة 8 حروف على الأقل (أو امسح البريد)");return;}
     if(f.email.trim()&&((clients||[]).some(x=>(x.email||"").toLowerCase()===f.email.trim().toLowerCase())||(users||[]).some(x=>(x.email||"").toLowerCase()===f.email.trim().toLowerCase()))){setErr("البريد ده مستخدم بالفعل. كل عميل لازم يكون له بريد منفصل");return;}
-    onAdd({...f,email:f.email.trim(),id:Date.now(),pkg:+(f.pkg||0),roas:+(f.roas||0),spend:+(f.spend||0),mb:f.mb?+f.mb:null,sm:f.sm?+f.sm:null,am:f.am?+f.am:null,start:f.start||null,end:f.end||null});
+    onAdd({...f,email:f.email.trim(),id:Date.now(),pkg:+(f.pkg||0),roas:+(f.roas||0),spend:+(f.spend||0),mb:f.mb||null,sm:f.sm||null,am:f.am||null,start:f.start||null,end:f.end||null});
     setF(E);setErr("");setStep(1);onClose();
   };
   const close=()=>{setF(E);setErr("");setStep(1);onClose();};
@@ -2067,7 +2067,7 @@ function FollowUp({clients,users,followups,setFollowups,addNotif,currentUser}){
   const getDays=(cid)=>{const f=getLatest(cid);if(!f)return 999;return Math.floor((new Date()-new Date(f.date))/86400000);};
   const lc=(d)=>d===0?C.green:d===1?C.orange:C.red;
   const ll=(d)=>d===0?"اليوم ✓":d===1?"أمس":d===999?"لم يبدأ":`منذ ${d} أيام`;
-  const filtered=activeClients.filter(c=>filterMb==="all"||c.mb===+filterMb);
+  const filtered=activeClients.filter(c=>filterMb==="all"||c.mb===filterMb);
   if(selClient)return <ClientFU client={selClient} users={users} followups={followups} setFollowups={setFollowups} addNotif={addNotif} currentUser={currentUser} onBack={()=>setSelClient(null)}/>;
   return(
     <div>
