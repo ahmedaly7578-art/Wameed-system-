@@ -754,7 +754,7 @@ function Satisfaction({clients,satisfaction,setSatisfaction,users,isAdmin}){
   const avgScore=satisfaction.length?(satisfaction.reduce((s,x)=>s+x.score,0)/satisfaction.length).toFixed(1):0;
   const add=()=>{
     if(!f.clientId)return;
-    setSatisfaction(p=>[...p,{id:Date.now(),...f,clientId:+f.clientId,month,score:+f.score}]);
+    setSatisfaction(p=>[...p,{id:Date.now(),...f,clientId:f.clientId,month,score:+f.score}]);
     setF({clientId:"",score:5,comment:""});setAddOpen(false);
   };
   const stars=(n,max=5)=>Array.from({length:max},(_,i)=>(
@@ -2219,7 +2219,7 @@ function AddCreativeModal({open,onClose,onAdd,onSave,edit,clients,users}){
   const s=(k,v)=>setF(p=>{const n={...p,[k]:v};if(k==="taskDate"&&!edit)n.deadLine=dlDate(v);return n;});
   const sub=()=>{
     if(!f.agency.trim()||!f.taskDate){setErr("أكمل الحقول المطلوبة (الأجنسي + تاريخ التاسك)");return;}
-    const payload={...f,deadLine:f.deadLine||dlDate(f.taskDate),clientId:f.clientId?+f.clientId:null,designerId:f.designerId?+f.designerId:null};
+    const payload={...f,deadLine:f.deadLine||dlDate(f.taskDate),clientId:f.clientId||null,designerId:f.designerId||null};
     if(edit)onSave({...payload,id:edit.id});else onAdd({...payload,id:Date.now()});
     setErr("");onClose();
   };
@@ -2230,7 +2230,7 @@ function AddCreativeModal({open,onClose,onAdd,onSave,edit,clients,users}){
         <Inp label="الديبارتمنت" value={f.department} onChange={v=>s("department",v)} mb={0} placeholder="Social"/>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12,marginTop:12}}>
-        <Sel label="العميل" value={f.clientId} onChange={v=>{s("clientId",v);const c=clients.find(x=>x.id===+v);if(c)s("clientName",c.name);}} opts={clients.map(c=>({v:c.id,l:c.name}))} ph="اختياري" mb={0}/>
+        <Sel label="العميل" value={f.clientId} onChange={v=>{s("clientId",v);const c=clients.find(x=>x.id===v);if(c)s("clientName",c.name);}} opts={clients.map(c=>({v:c.id,l:c.name}))} ph="اختياري" mb={0}/>
         <Inp label="اسم العميل (لو مش موجود بالنظام)" value={f.clientName} onChange={v=>s("clientName",v)} mb={0}/>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12,marginTop:12}}>
@@ -2248,7 +2248,7 @@ function AddCreativeModal({open,onClose,onAdd,onSave,edit,clients,users}){
         <textarea value={f.notes} onChange={e=>s("notes",e.target.value)} style={{width:"100%",padding:"10px 14px",background:"rgba(255,255,255,0.04)",border:`1px solid ${C.border}`,borderRadius:10,color:C.text,fontSize:13,outline:"none",fontFamily:"Cairo",boxSizing:"border-box",resize:"vertical",minHeight:60,direction:"rtl"}}/>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12,marginTop:12}}>
-        <Sel label="المصمم" value={f.designerId} onChange={v=>{s("designerId",v);const d=designers.find(x=>x.id===+v);if(d)s("designerName",d.name);}} opts={designers.map(d=>({v:d.id,l:d.name}))} ph="اختر مصمم" mb={0}/>
+        <Sel label="المصمم" value={f.designerId} onChange={v=>{s("designerId",v);const d=designers.find(x=>x.id===v);if(d)s("designerName",d.name);}} opts={designers.map(d=>({v:d.id,l:d.name}))} ph="اختر مصمم" mb={0}/>
         <Sel label="Forum" value={f.forum} onChange={v=>s("forum",v)} opts={FORUMS.map(x=>({v:x,l:x}))} mb={0}/>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12,marginTop:12}}>
@@ -2284,7 +2284,7 @@ function CreativeTasks({tasks,setTasks,clients,users,currentUser}){
   const filtered=tasks.filter(t=>{
     if(filter==="late"&&!isLate(t))return false;
     if(filter!=="all"&&filter!=="late"&&t.status!==filter)return false;
-    if(filterDesigner!=="all"&&t.designerId!==+filterDesigner)return false;
+    if(filterDesigner!=="all"&&t.designerId!==filterDesigner)return false;
     return true;
   });
   const lateCount=tasks.filter(isLate).length;
@@ -2368,7 +2368,7 @@ function AddMotionModal({open,onClose,onAdd,onSave,edit,clients,users}){
   const s=(k,v)=>setF(p=>{const n={...p,[k]:v};if(k==="taskDate"&&!edit)n.deadLine=dlDate(v);return n;});
   const sub=()=>{
     if(!f.taskOwner||!f.agency.trim()||!f.taskDate){setErr("أكمل الحقول المطلوبة (Task Owner + الأجنسي + تاريخ التاسك)");return;}
-    const payload={...f,deadLine:f.deadLine||dlDate(f.taskDate),clientId:f.clientId?+f.clientId:null};
+    const payload={...f,deadLine:f.deadLine||dlDate(f.taskDate),clientId:f.clientId||null};
     if(edit)onSave({...payload,id:edit.id});else onAdd({...payload,id:Date.now()});
     setErr("");onClose();
   };
@@ -2383,7 +2383,7 @@ function AddMotionModal({open,onClose,onAdd,onSave,edit,clients,users}){
         <Sel label="الديبارتمنت" value={f.department} onChange={v=>s("department",v)} opts={MDEPTS.map(x=>({v:x,l:x}))} mb={0}/>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12,marginTop:12}}>
-        <Sel label="العميل" value={f.clientId} onChange={v=>{s("clientId",v);const c=clients.find(x=>x.id===+v);if(c)s("clientName",c.name);}} opts={clients.map(c=>({v:c.id,l:c.name}))} ph="اختياري" mb={0}/>
+        <Sel label="العميل" value={f.clientId} onChange={v=>{s("clientId",v);const c=clients.find(x=>x.id===v);if(c)s("clientName",c.name);}} opts={clients.map(c=>({v:c.id,l:c.name}))} ph="اختياري" mb={0}/>
         <Inp label="اسم العميل (لو مش موجود بالنظام)" value={f.clientName} onChange={v=>s("clientName",v)} mb={0}/>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12,marginTop:12}}>
@@ -3263,7 +3263,7 @@ function AddCampaignModal({open,onClose,onAdd,clients,currentUser}){
   const sub=()=>{
     if(!f.clientId){setErr("Select client");return;}
     if(!f.spend){setErr("Enter at least the spend");return;}
-    onAdd({...f,id:Date.now(),clientId:+f.clientId,spend:+f.spend||0,clicks:+f.clicks||0,impressions:+f.impressions||0,purchases:+f.purchases||0,purchaseValue:+f.purchaseValue||0,roas:+(f.roas||autoRoas)||0,ctr:+f.ctr||0,cpm:+f.cpm||0,cpc:+f.cpc||0,checkout:+f.checkout||0,addToCart:+f.addToCart||0});
+    onAdd({...f,id:Date.now(),clientId:f.clientId,spend:+f.spend||0,clicks:+f.clicks||0,impressions:+f.impressions||0,purchases:+f.purchases||0,purchaseValue:+f.purchaseValue||0,roas:+(f.roas||autoRoas)||0,ctr:+f.ctr||0,cpm:+f.cpm||0,cpc:+f.cpc||0,checkout:+f.checkout||0,addToCart:+f.addToCart||0});
     setF(E);setErr("");onClose();
   };
   return(
@@ -3588,7 +3588,7 @@ function Tasks({tasks,setTasks,clients,users,currentUser}){
   const TSL={pending:"قيد الانتهاء",done:"مكتملة",late:"متأخرة",inprogress:"جارية"};
   const add=()=>{
     if(!f.title.trim()||!f.assignedTo||!f.due){setErr("أكمل الحقول المطلوبة");return;}
-    setTasks(p=>[...p,{...f,id:Date.now(),assignedTo:+f.assignedTo,clientId:f.clientId?+f.clientId:null,status:"pending"}]);
+    setTasks(p=>[...p,{...f,id:Date.now(),assignedTo:f.assignedTo,clientId:f.clientId||null,status:"pending"}]);
     setF({title:"",assignedTo:"",clientId:"",due:"",priority:"medium",notes:""});setErr("");setAddOpen(false);
   };
   return(
