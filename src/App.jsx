@@ -100,9 +100,11 @@ const INOTES=[
 ];
 
 const todayStr=()=>new Date().toISOString().split("T")[0];
-const fmtDate=(d)=>{if(!d)return"—";const dt=new Date(d);return`${dt.getDate()}/${dt.getMonth()+1}/${dt.getFullYear()}`};
+const wmIsSerial=(v)=>(typeof v==="number"&&isFinite(v)&&v>20000)||(typeof v==="string"&&/^\d{5,6}(\.\d+)?$/.test(v.trim()));
+const wmSerialDate=(v)=>new Date(Date.UTC(1899,11,30)+Math.round(Number(v))*86400000);
+const fmtDate=(d)=>{if(!d)return"—";if(wmIsSerial(d)){const sd=wmSerialDate(d);if(isNaN(sd))return String(d);return`${sd.getUTCDate()}/${sd.getUTCMonth()+1}/${sd.getUTCFullYear()}`;}const dt=new Date(d);if(isNaN(dt))return String(d);return`${dt.getDate()}/${dt.getMonth()+1}/${dt.getFullYear()}`};
 const WM_LATE_CUT="2026-11-26";
-const wmYMD=(d)=>{const x=d?new Date(d):new Date();if(isNaN(x))return null;return x.toISOString().slice(0,10);};
+const wmYMD=(d)=>{const x=d?(wmIsSerial(d)?wmSerialDate(d):new Date(d)):new Date();if(isNaN(x))return null;return x.toISOString().slice(0,10);};
 const wmToday=()=>{const n=new Date();return new Date(n.getTime()-n.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const wmOff=(ymd)=>{const w=new Date(ymd+"T00:00:00Z").getUTCDay();return w===5||w===6;};
 const wmWorkdays=(from)=>{let a=new Date((from>WM_LATE_CUT?from:WM_LATE_CUT)+"T00:00:00Z"),b=new Date(wmToday()+"T00:00:00Z"),n=0;while(a<b){a=new Date(a.getTime()+86400000);if(!wmOff(a.toISOString().slice(0,10)))n++;}return n;};
@@ -2209,7 +2211,7 @@ function ClientFU({client,users,followups,setFollowups,addNotif,currentUser,onBa
 const FORUMS=["From-Scratch","Template","Edit","Re-use"];
 const CSTATUS={pending:"لسه ماتبدأش",in_progress:"جاري",review:"مراجعة",done:"تم",late:"متأخر"};
 const CSTATUS_C={pending:C.textS,in_progress:C.blue,review:C.orange,done:C.green,late:C.red};
-const dlDate=(taskDate)=>{if(!taskDate)return "";const d=new Date(taskDate);d.setDate(d.getDate()+4);return d.toISOString().split("T")[0];};
+const dlDate=(taskDate)=>{if(!taskDate)return "";const d=wmIsSerial(taskDate)?wmSerialDate(taskDate):new Date(taskDate);if(isNaN(d))return "";d.setUTCDate(d.getUTCDate()+4);return d.toISOString().split("T")[0];};
 
 function AddCreativeModal({open,onClose,onAdd,onSave,edit,clients,users}){
   const designers=users.filter(u=>u.role==="designer");
