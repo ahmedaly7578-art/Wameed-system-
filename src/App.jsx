@@ -849,7 +849,7 @@ function Satisfaction({clients,satisfaction,setSatisfaction,users,isAdmin}){
                   )}
                 </div>
                 <div style={{display:"flex",gap:1,flexShrink:0,marginRight:8}}>{stars(s.score)}</div>
-                {isAdmin&&<button title="حذف التقييم" onClick={async()=>{if(!window.confirm("حذف هذا التقييم؟"))return;if(typeof s.id==="string"&&window.__SB){try{await window.__SB.from("satisfaction").delete().eq("id",s.id);}catch(e){}}setSatisfaction(p=>p.filter(x=>x.id!==s.id));}} style={{marginRight:8,padding:"4px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.25)",color:C.red,fontSize:11,fontFamily:"Cairo",cursor:"pointer",flexShrink:0}}>🗑 حذف</button>}
+                {isAdmin&&<DelBtn title="حذف التقييم" label="🗑 حذف" style={{marginRight:8,padding:"4px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.25)",color:C.red,fontSize:11,fontFamily:"Cairo",cursor:"pointer",flexShrink:0}} onConfirm={async()=>{if(typeof s.id==="string"&&window.__SB){try{await window.__SB.from("satisfaction").delete().eq("id",s.id);}catch(e){}}setSatisfaction(p=>p.filter(x=>x.id!==s.id));}}/>}
               </div>
             );
           })}
@@ -1907,6 +1907,13 @@ function DailyReport({clients,currentUser}){
   );
 }
 
+function DelBtn({onConfirm,title="حذف",label="🗑",armedLabel="تأكيد الحذف",style={}}){
+  const [armed,setArmed]=useState(false);
+  useEffect(()=>{if(!armed)return;const t=setTimeout(()=>setArmed(false),5000);return()=>clearTimeout(t);},[armed]);
+  const base={padding:"6px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.35)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo",whiteSpace:"nowrap"};
+  const armedStyle={background:"rgba(248,113,113,0.25)",border:"1px solid rgba(248,113,113,0.8)",fontWeight:700};
+  return <button type="button" title={title} onClick={(e)=>{e.stopPropagation();e.preventDefault();if(!armed){setArmed(true);return;}setArmed(false);onConfirm();}} style={{...base,...(armed?armedStyle:{}),...style}}>{armed?armedLabel:label}</button>;
+}
 function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns,currentUser,adAccounts=[],clientPlats={}}){
   const [filter,setFilter]=useState("all");
   const [search,setSearch]=useState("");
@@ -2006,7 +2013,7 @@ function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns
                               const newStatus=next[(cur+1)%next.length];
                               setClients(p=>p.map(x=>x.id===c.id?{...x,status:newStatus}:x));
                             }} style={{padding:"5px 10px",borderRadius:8,background:`${C.orange}18`,border:`1px solid ${C.orange}33`,color:C.orange,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}} title="تغيير الحالة">⟳</button>
-                            {currentUser?.role==="admin"&&<button onClick={()=>{if(window.confirm(`هل تريد حذف "${c.name}"؟`))setClients(p=>p.filter(x=>x.id!==c.id));}} style={{padding:"5px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}}>🗑</button>}
+                            {currentUser?.role==="admin"&&<DelBtn title="حذف" label="🗑" style={{padding:"5px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}} onConfirm={()=>{setClients(p=>p.filter(x=>x.id!==c.id));}}/>}
                           </div>
                         </td>
                       </tr>
@@ -2344,7 +2351,7 @@ function CreativeTasks({tasks,setTasks,clients,users,currentUser}){
                 <div style={{display:"flex",gap:6,flexShrink:0}}>
                   {!t.done&&<button onClick={()=>setTasks(p=>p.map(x=>x.id===t.id?{...x,done:true,status:"done"}:x))} style={{padding:"6px 12px",borderRadius:8,background:`${C.green}18`,border:`1px solid ${C.green}33`,color:C.green,fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"Cairo"}}>✓ تم</button>}
                   <button onClick={()=>setEdit(t)} style={{padding:"6px 10px",borderRadius:8,background:`${C.purple}18`,border:`1px solid ${C.purple}33`,color:C.purple,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}}>✏️</button>
-                  <button onClick={()=>{if(window.confirm("حذف التاسك؟"))setTasks(p=>p.filter(x=>x.id!==t.id));}} style={{padding:"6px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}}>🗑</button>
+                  <DelBtn title="حذف" label="🗑" style={{padding:"6px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}} onConfirm={()=>{setTasks(p=>p.filter(x=>x.id!==t.id));}}/>
                 </div>
               </div>
             </Card>);
@@ -2490,7 +2497,7 @@ function MotionTasks({tasks,setTasks,clients,users,currentUser}){
                 <div style={{display:"flex",gap:6,flexShrink:0}}>
                   {!t.done&&<button onClick={()=>setTasks(p=>p.map(x=>x.id===t.id?{...x,done:true,status:"Done"}:x))} style={{padding:"6px 12px",borderRadius:8,background:`${C.green}18`,border:`1px solid ${C.green}33`,color:C.green,fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"Cairo"}}>✓ تم</button>}
                   <button onClick={()=>setEdit(t)} style={{padding:"6px 10px",borderRadius:8,background:`${C.purple}18`,border:`1px solid ${C.purple}33`,color:C.purple,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}}>✏️</button>
-                  <button onClick={()=>{if(window.confirm("حذف التاسك؟"))setTasks(p=>p.filter(x=>x.id!==t.id));}} style={{padding:"6px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}}>🗑</button>
+                  <DelBtn title="حذف" label="🗑" style={{padding:"6px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}} onConfirm={()=>{setTasks(p=>p.filter(x=>x.id!==t.id));}}/>
                 </div>
               </div>
             </Card>);
@@ -2626,7 +2633,7 @@ function MediaRenewals({tasks,setTasks,tabInfo,onRollover,rollingOver,clients,us
                       {users.filter(u=>u.role==="media_buyer").map(u=><option key={u.id} value={u.name}>{u.name}</option>)}
                     </select>
                     :<span style={{color:C.textM,fontSize:11}}>👤 {t.mediaBuyer}</span>}
-                  <button onClick={()=>{if(window.confirm("حذف الصف؟"))setTasks(p=>p.filter(x=>x.id!==t.id));}} style={{padding:"6px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}}>🗑</button>
+                  <DelBtn title="حذف" label="🗑" style={{padding:"6px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}} onConfirm={()=>{setTasks(p=>p.filter(x=>x.id!==t.id));}}/>
                 </div>
               </Card>
             );
@@ -2779,7 +2786,7 @@ function MediaRenewalsCRM({users,currentUser}){
                       <td style={{...cell,minWidth:80}}>{ro?r.seo:<input defaultValue={r.seo||""} onBlur={e=>{if(e.target.value!==(r.seo||""))save(r,{seo:e.target.value});}} style={inp} placeholder="—"/>}</td>
                       <td style={{...cell,minWidth:110}}><BuyerSel r={r}/></td>
                       <td style={{...cell,minWidth:80}}>{ro?r.package:<input defaultValue={r.package||""} onBlur={e=>{if(e.target.value!==(r.package||""))save(r,{package:e.target.value});}} style={inp} placeholder="—"/>}</td>
-                      <td style={cell}>{admin&&<button title="حذف" onClick={()=>del(r)} style={{background:"transparent",border:"none",color:C.red,cursor:"pointer",fontSize:14}}>🗑</button>}</td>
+                      <td style={cell}>{admin&&<DelBtn title="حذف" label="🗑" style={{background:"transparent",border:"none",color:C.red,cursor:"pointer",fontSize:14}} onConfirm={()=>del(r)}/>}</td>
                     </tr>);})}
                   {!shown.length&&<tr><td colSpan={12} style={{...cell,textAlign:"center",color:C.textS,padding:30}}>مفيش عملاء</td></tr>}
                 </tbody>
@@ -3557,7 +3564,7 @@ function Campaigns({campaigns,setCampaigns,clients,users,currentUser,adAccounts=
                 </div>
                 <div style={{display:"flex",alignItems:"center",gap:10}}>
                   <span style={{color:(camp.roas||0)>=3?C.green:C.orange,fontSize:18,fontWeight:800}}>ROAS {camp.roas||"—"}</span>
-                  {currentUser?.role==="admin"&&<button onClick={()=>setCampaigns(p=>p.filter(x=>x.id!==camp.id))} style={{padding:"4px 10px",borderRadius:7,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}}>🗑</button>}
+                  {currentUser?.role==="admin"&&<DelBtn title="حذف" label="🗑" style={{padding:"4px 10px",borderRadius:7,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}} onConfirm={()=>setCampaigns(p=>p.filter(x=>x.id!==camp.id))}/>}
                 </div>
               </div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(120px,1fr))",gap:8}}>
@@ -3624,7 +3631,7 @@ function Tasks({tasks,setTasks,clients,users,currentUser}){
               </div>
               <div style={{display:"flex",gap:6}}>
                 {t.status!=="done"&&<button onClick={()=>setTasks(p=>p.map(x=>x.id===t.id?{...x,status:"done"}:x))} style={{padding:"6px 12px",borderRadius:8,background:`${C.green}18`,border:`1px solid ${C.green}33`,color:C.green,fontSize:11,fontWeight:600,cursor:"pointer",fontFamily:"Cairo"}}>✓ إنجاز</button>}
-                <button onClick={()=>setTasks(p=>p.filter(x=>x.id!==t.id))} style={{padding:"6px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}}>🗑</button>
+                <DelBtn title="حذف" label="🗑" style={{padding:"6px 10px",borderRadius:8,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}} onConfirm={()=>setTasks(p=>p.filter(x=>x.id!==t.id))}/>
               </div>
             </div>
           </Card>);
@@ -3902,7 +3909,7 @@ function TeamMgmt({users,setUsers}){
                   <div style={{padding:"7px 10px",background:"rgba(255,255,255,0.03)",borderRadius:8,marginBottom:10}}><div style={{color:C.textM,fontSize:10,marginBottom:1}}>البريد</div><div style={{color:C.textS,fontSize:11,direction:"ltr",textAlign:"left",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{u.email}</div></div>
                   <div style={{display:"flex",gap:8}}>
                     <button onClick={()=>{setF({name:u.name,role:u.role,email:u.email,password:u.password});setErr("");setEdit(u);setOpen(true)}} style={{flex:1,padding:"7px",borderRadius:9,background:`${C.purple}18`,border:`1px solid ${C.purple}33`,color:C.purple,fontSize:12,fontWeight:600,cursor:"pointer",fontFamily:"Cairo"}}>✏️ تعديل</button>
-                    <button onClick={()=>{if(!window.confirm("حذف؟"))return;(async()=>{const r=await window.__SB.from("users").delete().eq("id",u.id).select("id");if(r.error||!r.data||!r.data.length){window.alert("تعذر الحذف: "+(r.error?(r.error.code==="23503"?"المستخدم مرتبط ببيانات (عملاء/سجلات). عطّله بدل الحذف.":r.error.message):"لا صلاحية"));return;}setUsers(p=>p.filter(x=>x.id!==u.id));})();}} style={{padding:"7px 11px",borderRadius:9,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}}>🗑</button>
+                    <DelBtn title="حذف" label="🗑" style={{padding:"7px 11px",borderRadius:9,background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.2)",color:C.red,fontSize:11,cursor:"pointer",fontFamily:"Cairo"}} onConfirm={()=>{(async()=>{const r=await window.__SB.from("users").delete().eq("id",u.id).select("id");if(r.error||!r.data||!r.data.length){window.alert("تعذر الحذف: "+(r.error?(r.error.code==="23503"?"المستخدم مرتبط ببيانات (عملاء/سجلات). عطّله بدل الحذف.":r.error.message):"لا صلاحية"));return;}setUsers(p=>p.filter(x=>x.id!==u.id));})();}}/>
                   </div>
                 </Card>
               ))}
