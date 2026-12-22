@@ -4,7 +4,7 @@ import { LOGOS } from "./brandLogos.js";
 const C={bg:"#070E1F",bgCard:"#0D1526",bgHover:"#111E35",bgModal:"#0A1220",border:"rgba(255,255,255,0.07)",borderH:"rgba(255,255,255,0.14)",text:"#F1F5FF",textS:"rgba(255,255,255,0.5)",textM:"rgba(255,255,255,0.25)",pink:"#E879A0",purple:"#7B6FE0",green:"#34D399",blue:"#60A5FA",orange:"#F59E0B",red:"#F87171",teal:"#2DD4BF",grad:"linear-gradient(135deg,#E879A0 0%,#7B6FE0 100%)"};
 const RC={admin:C.pink,media_buyer:C.purple,social_media:C.green,account_manager:C.blue,designer:C.teal,head_account:C.orange};
 const RL={admin:"مدير النظام",media_buyer:"Media Buyer",social_media:"Social Media",account_manager:"Account Manager",designer:"Designer",viewer:"مشاهدة فقط",head_account:"Head Account"};
-const SL={active:"نشط",hold:"موقوف",cancelled:"ملغي",pending:"قيد التفعيل"};
+const SL={active:"اكتف",hold:"هولد",cancelled:"فاقد",pending:"قيد التفعيل"};
 const SC={active:C.green,hold:C.orange,cancelled:C.red,pending:C.blue};
 const PLATS=["Meta","Snapchat","TikTok","Google","YouTube","X"];
 const platsOf=(map,id)=>{const a=(map&&map[String(id)])||[];return [...new Set(a)].sort((x,y)=>{const ix=PLATS.indexOf(x),iy=PLATS.indexOf(y);return (ix<0?99:ix)-(iy<0?99:iy)||String(x).localeCompare(String(y));});};
@@ -341,7 +341,7 @@ function Dashboard({clients,users,notifs,followups,tasks,currentUser}){
       </TB>
       <div className="wm-page" style={{padding:"0 32px"}}>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:14,marginBottom:20}}>
-          <StC label="العملاء النشطين" value={active.length} icon="👥" color={C.pink} sub={`${clients.filter(c=>c.status==="hold").length} موقوف`}/>
+          <StC label="العملاء النشطين" value={active.length} icon="👥" color={C.pink} sub={`${clients.filter(c=>c.status==="hold").length} هولد · ${clients.filter(c=>c.status==="cancelled").length} فاقد`}/>
           <StC label="إجمالي قيمة الباقات (من بيانات العملاء)" value={`${(rev/1000).toFixed(0)}k SAR`} icon="💰" color={C.green}/>
           <StC label="متوسط ROAS (مُدخل يدوياً في بيانات العميل)" value={avgR} icon="📈" color={C.purple}/>
           <StC label="تجديد خلال 14 يوم" value={renew.length} icon="🔔" color={C.orange}/>
@@ -571,10 +571,10 @@ function ChurnTracker({clients,users}){
   const reasonCounts=reasons.map(r=>({r,count:cancelled.filter(c=>c.cancelReason===r).length})).filter(x=>x.count>0);
   return(
     <div>
-      <TB title="Churn Tracker 📉" sub="تتبع العملاء الملغيين وأسباب الإلغاء"/>
+      <TB title="Churn Tracker 📉" sub="تتبع العملاء الفاقدين وأسباب الإلغاء"/>
       <div className="wm-page" style={{padding:"0 32px"}}>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:14,marginBottom:22}}>
-          <StC label="إجمالي الملغيين" value={cancelled.length} icon="📉" color={C.red}/>
+          <StC label="إجمالي الفاقدين" value={cancelled.length} icon="📉" color={C.red}/>
           <StC label="Churn Rate" value={`${churnRate}%`} icon="📊" color={C.orange}/>
           <StC label="العملاء النشطين" value={clients.filter(c=>c.status==="active").length} icon="✅" color={C.green}/>
           <StC label="Renewal Rate" value={`${(100-churnRate).toFixed(1)}%`} icon="🔄" color={C.purple}/>
@@ -593,7 +593,7 @@ function ChurnTracker({clients,users}){
           </Card>
           <Card>
             <div style={{color:C.text,fontSize:14,fontWeight:700,marginBottom:16}}>نسب الحالات</div>
-            {[["نشط",clients.filter(c=>c.status==="active").length,C.green],["موقوف",clients.filter(c=>c.status==="hold").length,C.orange],["قيد التفعيل",clients.filter(c=>c.status==="pending").length,C.blue],["ملغي",cancelled.length,C.red]].map(([l,v,co])=>{
+            {[["اكتف",clients.filter(c=>c.status==="active").length,C.green],["هولد",clients.filter(c=>c.status==="hold").length,C.orange],["قيد التفعيل",clients.filter(c=>c.status==="pending").length,C.blue],["فاقد",cancelled.length,C.red]].map(([l,v,co])=>{
               const p=allTotal?((v/allTotal)*100).toFixed(0):0;
               return(<div key={l} style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}>
                 <Bdg label={l} color={co}/>
@@ -1058,7 +1058,7 @@ function AddClientModal({open,onClose,onAdd,users,clients}){
           );})}
         </div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:12}}>
-          <Sel label="الحالة" value={f.status} onChange={v=>s("status",v)} opts={[{v:"active",l:"نشط"},{v:"hold",l:"موقوف"},{v:"pending",l:"قيد التفعيل"},{v:"cancelled",l:"ملغي"}]} mb={0}/>
+          <Sel label="الحالة" value={f.status} onChange={v=>s("status",v)} opts={[{v:"active",l:"اكتف"},{v:"hold",l:"هولد"},{v:"pending",l:"قيد التفعيل"},{v:"cancelled",l:"فاقد"}]} mb={0}/>
           <Inp label="ROAS الحالي (اختياري)" value={f.roas} onChange={v=>s("roas",v)} type="number" placeholder="3.5" mb={0}/>
         </div>
         <div style={{marginTop:14}}><label style={{display:"block",fontSize:12,fontWeight:600,color:C.textS,marginBottom:6}}>ملاحظات</label><textarea value={f.notes} onChange={e=>s("notes",e.target.value)} placeholder="أي ملاحظات عن العميل..." style={{width:"100%",padding:"10px 14px",background:"rgba(255,255,255,0.04)",border:`1px solid ${C.border}`,borderRadius:10,color:C.text,fontSize:13,outline:"none",fontFamily:"Cairo",boxSizing:"border-box",resize:"vertical",minHeight:60,direction:"rtl"}}/></div>
@@ -1948,7 +1948,7 @@ function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns
   return(
     <div>
       <AddClientModal open={addOpen} onClose={()=>setAddOpen(false)} onAdd={cl=>setClients(p=>[...p,cl])} users={users} clients={clients}/>
-      <TB title="العملاء 👥" sub={`${filtered.length} إجمالي · ${filtered.filter(c=>c.status==="active").length} نشط · ${filtered.filter(c=>c.email).length} لديهم بوابة`}>
+      <TB title="العملاء 👥" sub={`${filtered.filter(c=>c.status==="active").length} اكتف · ${filtered.filter(c=>c.status==="hold").length} هولد · ${filtered.filter(c=>c.status==="cancelled").length} فاقد`}>
         {currentUser?.role==="admin"&&<Btn onClick={()=>setAddOpen(true)}>+ إضافة عميل</Btn>}
       </TB>
       <div className="wm-page" style={{padding:"0 32px"}}>
@@ -2033,11 +2033,11 @@ function Capacity({clients,users}){
           <StC label="Open for new clients" value={mbs.filter(m=>pct(clients.filter(c=>c.mb===m.id&&c.status==="active").length,10)<90).length} icon="✅" color={C.green}/>
         </div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(270px,1fr))",gap:14,marginBottom:22,direction:"ltr",textAlign:"left"}}>
-          {mbs.map(m=>{const ac=clients.filter(c=>c.mb===m.id&&c.status==="active").length;const hold=clients.filter(c=>c.mb===m.id&&c.status==="hold").length;const p=pct(ac,10);const cp=capC(p);const myC=clients.filter(c=>c.mb===m.id&&c.status==="active");
+          {mbs.map(m=>{const ac=clients.filter(c=>c.mb===m.id&&c.status==="active").length;const hold=clients.filter(c=>c.mb===m.id&&c.status==="hold").length;const lost=clients.filter(c=>c.mb===m.id&&c.status==="cancelled").length;const p=pct(ac,10);const cp=capC(p);const myC=clients.filter(c=>c.mb===m.id&&c.status==="active");
             return(<Card key={m.id}>
-              <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14}}><Av text={m.avatar} img={m.avatarUrl} color={RC.media_buyer} size={44}/><div style={{flex:1,minWidth:0}}><div style={{color:C.text,fontSize:14,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={m.name}>{m.name}</div><Bdg label="Media Buyer" color={RC.media_buyer}/></div><div style={{textAlign:"center",flexShrink:0,minWidth:52}}><div style={{color:cp,fontSize:22,fontWeight:800,lineHeight:1}}>{p}%</div><div style={{color:C.textM,fontSize:10}}>full</div></div></div>
+              <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14}}><Av text={m.avatar} img={m.avatarUrl} color={RC.media_buyer} size={44}/><div style={{flex:1,minWidth:0}}><div style={{color:C.text,fontSize:14,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={m.name}>{m.name}</div><Bdg label="Media Buyer" color={RC.media_buyer}/></div><div style={{textAlign:"center",flexShrink:0,minWidth:52}}><div style={{color:cp,fontSize:22,fontWeight:800,lineHeight:1}}>{p}%</div><div style={{color:C.textM,fontSize:10}}>{ac}/10</div></div></div>
               <div style={{height:10,background:"rgba(255,255,255,0.07)",borderRadius:5,overflow:"hidden",marginBottom:12}}><div style={{height:"100%",width:`${p}%`,background:cp,borderRadius:5}}/></div>
-              <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8,marginBottom:12}}>{[["Active",ac,C.green],["On hold",hold,C.orange],["Limit",10,C.textS]].map(([l,v,co])=><div key={l} style={{textAlign:"center",padding:"8px 4px",background:"rgba(255,255,255,0.03)",borderRadius:8}}><div style={{color:co,fontSize:18,fontWeight:800}}>{v}</div><div style={{color:C.textM,fontSize:10}}>{l}</div></div>)}</div>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8,marginBottom:12}}>{[["اكتف",ac,C.green],["هولد",hold,C.orange],["فاقد",lost,C.red]].map(([l,v,co])=><div key={l} style={{textAlign:"center",padding:"8px 4px",background:"rgba(255,255,255,0.03)",borderRadius:8}}><div style={{color:co,fontSize:18,fontWeight:800}}>{v}</div><div style={{color:C.textM,fontSize:10}}>{l}</div></div>)}</div>
               <div style={{borderTop:`1px solid ${C.border}`,paddingTop:10}}><div style={{color:C.textM,fontSize:11,marginBottom:6}}>Current clients</div>{myC.slice(0,3).map(c=><div key={c.id} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:`1px solid rgba(255,255,255,0.04)`}}><span style={{color:C.textS,fontSize:11}}>{c.name}</span><span style={{color:c.roas>=3?C.green:C.orange,fontSize:11,fontWeight:700}}>ROAS {c.roas}</span></div>)}{myC.length===0&&<div style={{color:C.textM,fontSize:11}}>No clients assigned yet</div>}</div>
             </Card>);
           })}
@@ -2071,7 +2071,7 @@ function FollowUp({clients,users,followups,setFollowups,addNotif,currentUser}){
   if(selClient)return <ClientFU client={selClient} users={users} followups={followups} setFollowups={setFollowups} addNotif={addNotif} currentUser={currentUser} onBack={()=>setSelClient(null)}/>;
   return(
     <div>
-      <TB title="المتابعات اليومية 📌" sub="فولو أب يومي لكل عميل">
+      <TB title="المتابعات اليومية 📌" sub="فولو أب يومي للعملاء الاكتف بس">
         <select value={filterMb} onChange={e=>setFilterMb(e.target.value)} style={{padding:"9px 14px",background:C.bgCard,border:`1px solid ${C.border}`,borderRadius:10,color:C.text,fontSize:12,fontFamily:"Cairo",outline:"none"}}>
           <option value="all">كل الفريق</option>
           {mbs.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
@@ -4021,7 +4021,7 @@ ${myCams.map(c=>`
 </div>`).join("")}
 
 <div class="renewal">
-  <div><div class="renew-label">حالة الاشتراك</div><div class="renew-val">${client.status==="active"?"نشط ✓":client.status==="pending"?"قيد التفعيل":"موقوف"}</div></div>
+  <div><div class="renew-label">حالة الاشتراك</div><div class="renew-val">${client.status==="active"?"اكتف ✓":client.status==="pending"?"قيد التفعيل":"هولد"}</div></div>
   <div style="text-align:left"><div class="renew-label">الباقة</div><div class="renew-val">${client.pkg.toLocaleString()} SAR / شهر</div></div>
   <div style="text-align:left"><div class="renew-label">تنتهي في</div><div class="renew-val">${new Date(client.end)>new Date()?`${Math.ceil((new Date(client.end)-new Date())/86400000)} يوم`:"انتهت"}</div></div>
 </div>
@@ -4086,7 +4086,7 @@ function ClientPortal({clientData, campaigns, users, onLogout, satisfaction, set
           <div style={{background:`${C.purple}15`,border:`1px solid ${C.purple}33`,borderRadius:10,padding:"10px 12px"}}>
             <div style={{fontSize:10,color:C.textS,marginBottom:3}}>بوابة العميل</div>
             <div style={{color:C.text,fontSize:13,fontWeight:700}}>{clientData.name}</div>
-            <div style={{marginTop:5}}><Bdg label={clientData.status==="active"?"نشط":clientData.status==="pending"?"قيد التفعيل":"موقوف"} color={clientData.status==="active"?C.green:clientData.status==="pending"?C.blue:C.orange}/></div>
+            <div style={{marginTop:5}}><Bdg label={clientData.status==="active"?"اكتف":clientData.status==="pending"?"قيد التفعيل":"هولد"} color={clientData.status==="active"?C.green:clientData.status==="pending"?C.blue:C.orange}/></div>
           </div>
         </div>
         <nav style={{flex:1,padding:"10px 8px"}}>
@@ -4348,7 +4348,7 @@ function ClientPortal({clientData, campaigns, users, onLogout, satisfaction, set
               <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:16}}>
                 <Card>
                   <div style={{color:C.text,fontSize:14,fontWeight:700,marginBottom:16}}>بيانات الباقة</div>
-                  {[["اسم الباقة",(clientData.pkg?"باقة "+clientData.pkg.toLocaleString()+" SAR":"غير محددة")],["القيمة الشهرية",clientData.pkg?clientData.pkg.toLocaleString()+" SAR":"غير محددة"],["المنصات",clientData.platforms.join(" · ")],["تاريخ البداية",fmtDate(clientData.start)],["تاريخ الانتهاء",fmtDate(clientData.end)],["الحالة",clientData.status==="active"?"✅ نشط":"⏸ موقوف"]].map(([l,v],i)=>(
+                  {[["اسم الباقة",(clientData.pkg?"باقة "+clientData.pkg.toLocaleString()+" SAR":"غير محددة")],["القيمة الشهرية",clientData.pkg?clientData.pkg.toLocaleString()+" SAR":"غير محددة"],["المنصات",clientData.platforms.join(" · ")],["تاريخ البداية",fmtDate(clientData.start)],["تاريخ الانتهاء",fmtDate(clientData.end)],["الحالة",clientData.status==="active"?"✅ اكتف":"⏸ هولد"]].map(([l,v],i)=>(
                     <div key={i} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderBottom:`1px solid ${C.border}`}}>
                       <span style={{color:C.textS,fontSize:12}}>{l}</span>
                       <span style={{color:C.text,fontSize:12,fontWeight:600}}>{v}</span>
