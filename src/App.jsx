@@ -408,7 +408,7 @@ function Dashboard({clients,users,notifs,followups,tasks,currentUser}){
                 <Av text={m.avatar} img={m.avatarUrl} color={RC.media_buyer} size={28}/>
                 <div style={{flex:1}}>
                   <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}><span style={{fontSize:11,color:C.textS}}>{m.name}</span><span style={{fontSize:11,color:capC(p),fontWeight:700}}>{ac}/10</span></div>
-                  <div style={{height:5,background:"rgba(255,255,255,0.07)",borderRadius:3,overflow:"hidden"}}><div style={{height:"100%",width:`${p}%`,background:capC(p),borderRadius:3}}/></div>
+                  <div style={{height:5,background:"rgba(255,255,255,0.07)",borderRadius:3,overflow:"hidden"}}><div style={{height:"100%",width:`${Math.min(100,p)}%`,background:capC(p),borderRadius:3}}/></div>
                 </div>
               </div>);
             })}
@@ -2021,8 +2021,8 @@ function Clients({clients,setClients,users,notes,setNotes,satisfaction,campaigns
 
 // ═══ CAPACITY ════════════════════════════════════════════════════════════════
 function Capacity({clients,users}){
-  const mbs=users.filter(u=>u.role==="media_buyer");const MAX={media_buyer:10,social_media:15,account_manager:12};
-  const avgP=mbs.length?Math.round(mbs.reduce((s,m)=>s+pct(clients.filter(c=>c.mb===m.id&&c.status==="active").length,MAX.media_buyer),0)/mbs.length):0;
+  const mbs=users.filter(u=>u.role==="media_buyer");const MAX={media_buyer:10,social_media:15,account_manager:12};const pctRaw=(a,b)=>b?Math.round((a/b)*100):0;
+  const avgP=mbs.length?Math.round(mbs.reduce((s,m)=>s+pctRaw(clients.filter(c=>c.mb===m.id&&c.status==="active").length,MAX.media_buyer),0)/mbs.length):0;
   return(
     <div>
       <TB title="Team Capacity ⚡" sub="Client distribution and workload per media buyer"/>
@@ -2033,10 +2033,10 @@ function Capacity({clients,users}){
           <StC label="Open for new clients" value={mbs.filter(m=>pct(clients.filter(c=>c.mb===m.id&&c.status==="active").length,10)<90).length} icon="✅" color={C.green}/>
         </div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(270px,1fr))",gap:14,marginBottom:22,direction:"ltr",textAlign:"left"}}>
-          {mbs.map(m=>{const ac=clients.filter(c=>c.mb===m.id&&c.status==="active").length;const hold=clients.filter(c=>c.mb===m.id&&c.status==="hold").length;const lost=clients.filter(c=>c.mb===m.id&&c.status==="cancelled").length;const p=pct(ac,10);const cp=capC(p);const myC=clients.filter(c=>c.mb===m.id&&c.status==="active");
+          {mbs.map(m=>{const ac=clients.filter(c=>c.mb===m.id&&c.status==="active").length;const hold=clients.filter(c=>c.mb===m.id&&c.status==="hold").length;const lost=clients.filter(c=>c.mb===m.id&&c.status==="cancelled").length;const p=pctRaw(ac,10);const cp=capC(p);const myC=clients.filter(c=>c.mb===m.id&&c.status==="active");
             return(<Card key={m.id}>
               <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14}}><Av text={m.avatar} img={m.avatarUrl} color={RC.media_buyer} size={44}/><div style={{flex:1,minWidth:0}}><div style={{color:C.text,fontSize:14,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={m.name}>{m.name}</div><Bdg label="Media Buyer" color={RC.media_buyer}/></div><div style={{textAlign:"center",flexShrink:0,minWidth:52}}><div style={{color:cp,fontSize:22,fontWeight:800,lineHeight:1}}>{p}%</div><div style={{color:C.textM,fontSize:10}}>{ac}/10</div></div></div>
-              <div style={{height:10,background:"rgba(255,255,255,0.07)",borderRadius:5,overflow:"hidden",marginBottom:12}}><div style={{height:"100%",width:`${p}%`,background:cp,borderRadius:5}}/></div>
+              <div style={{height:10,background:"rgba(255,255,255,0.07)",borderRadius:5,overflow:"hidden",marginBottom:12}}><div style={{height:"100%",width:`${Math.min(100,p)}%`,background:cp,borderRadius:5}}/></div>
               <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8,marginBottom:12}}>{[["اكتف",ac,C.green],["هولد",hold,C.orange],["فاقد",lost,C.red]].map(([l,v,co])=><div key={l} style={{textAlign:"center",padding:"8px 4px",background:"rgba(255,255,255,0.03)",borderRadius:8}}><div style={{color:co,fontSize:18,fontWeight:800}}>{v}</div><div style={{color:C.textM,fontSize:10}}>{l}</div></div>)}</div>
               <div style={{borderTop:`1px solid ${C.border}`,paddingTop:10}}><div style={{color:C.textM,fontSize:11,marginBottom:6}}>Current clients</div>{myC.slice(0,3).map(c=><div key={c.id} style={{display:"flex",justifyContent:"space-between",padding:"5px 0",borderBottom:`1px solid rgba(255,255,255,0.04)`}}><span style={{color:C.textS,fontSize:11}}>{c.name}</span><span style={{color:c.roas>=3?C.green:C.orange,fontSize:11,fontWeight:700}}>ROAS {c.roas}</span></div>)}{myC.length===0&&<div style={{color:C.textM,fontSize:11}}>No clients assigned yet</div>}</div>
             </Card>);
@@ -2046,8 +2046,8 @@ function Capacity({clients,users}){
           {[["SOCIAL MEDIA",users.filter(u=>u.role==="social_media"),"social_media"],["ACCOUNT MANAGER",users.filter(u=>u.role==="account_manager"),"account_manager"]].map(([title,list,role])=>(
             <div key={role}>
               <div style={{color:C.textS,fontSize:11,fontWeight:600,marginBottom:10,textTransform:"uppercase",letterSpacing:".06em"}}>{title}</div>
-              {list.map(m=>{const ac=clients.filter(c=>c.sm===m.id||c.am===m.id).length;const p=pct(ac,MAX[role]);return(
-                <Card key={m.id} s={{marginBottom:10}}><div style={{display:"flex",alignItems:"center",gap:12}}><Av text={m.avatar} img={m.avatarUrl} color={RC[m.role]} size={40}/><div style={{flex:1}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:5}}><span style={{color:C.text,fontSize:13,fontWeight:600}}>{m.name}</span><span style={{color:capC(p),fontSize:13,fontWeight:700}}>{ac}/{MAX[role]}</span></div><div style={{height:6,background:"rgba(255,255,255,0.07)",borderRadius:3}}><div style={{height:"100%",width:`${p}%`,background:capC(p),borderRadius:3}}/></div></div></div></Card>
+              {list.map(m=>{const ac=clients.filter(c=>c.sm===m.id||c.am===m.id).length;const p=pctRaw(ac,MAX[role]);return(
+                <Card key={m.id} s={{marginBottom:10}}><div style={{display:"flex",alignItems:"center",gap:12}}><Av text={m.avatar} img={m.avatarUrl} color={RC[m.role]} size={40}/><div style={{flex:1}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:5}}><span style={{color:C.text,fontSize:13,fontWeight:600}}>{m.name}</span><span style={{color:capC(p),fontSize:13,fontWeight:700}}>{ac}/{MAX[role]}</span></div><div style={{height:6,background:"rgba(255,255,255,0.07)",borderRadius:3}}><div style={{height:"100%",width:`${Math.min(100,p)}%`,background:capC(p),borderRadius:3}}/></div></div></div></Card>
               );})}
             </div>
           ))}
