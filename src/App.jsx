@@ -604,8 +604,8 @@ function ChurnTracker({clients,users}){
           </Card>
         </div>
         <Card>
-          <div style={{color:C.text,fontSize:14,fontWeight:700,marginBottom:16}}>قائمة العملاء الملغيين</div>
-          {cancelled.length===0?<div style={{color:C.textM,textAlign:"center",padding:"30px",fontSize:13}}>لا يوجد عملاء ملغيون</div>:
+          <div style={{color:C.text,fontSize:14,fontWeight:700,marginBottom:16}}>قائمة العملاء الفاقدين</div>
+          {cancelled.length===0?<div style={{color:C.textM,textAlign:"center",padding:"30px",fontSize:13}}>لا يوجد عملاء فاقدون</div>:
           <table style={{width:"100%",borderCollapse:"collapse",fontFamily:"Cairo"}}>
             <thead><tr style={{borderBottom:`1px solid ${C.border}`}}>{["العميل","الباقة","تاريخ الإلغاء","السبب","Media Buyer","ROAS"].map((h,i)=><th key={i} style={{padding:"12px 14px",color:C.textM,fontSize:11,textAlign:"right"}}>{h}</th>)}</tr></thead>
             <tbody>{cancelled.map(c=>{
