@@ -4974,11 +4974,18 @@ export default function App(){
         setAdAccounts(p=>p.map(a=>a.id===accountRowId?{...a, client_id:clientId, status: clientId?"connected":"unlinked"}:a));
         if(clientId){ try{
           const acc=(adAccounts||[]).find(a=>a.id===accountRowId);
-          if(acc&&acc.platform==="Meta"){
-            await wmAuthFetch("https://jokdohhukkbrergfauwc.supabase.co/functions/v1/meta-daily?mode=sync&days=31&accountId="+accountRowId,{method:"POST"});
-            const dt=new Date(Date.now()+2*3600000-86400000);while(dt.getUTCDay()!==3)dt.setUTCDate(dt.getUTCDate()-1);
-            await wmAuthFetch(WR_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"generate",week_end:dt.toISOString().slice(0,10)})});
-          }
+          const plat=acc?acc.platform:"";
+          // pull this account's numbers as soon as it is linked, so the client's report is never left empty
+          try{
+            if(plat==="Meta"){
+              await wmAuthFetch("https://jokdohhukkbrergfauwc.supabase.co/functions/v1/meta-daily?mode=sync&days=31&accountId="+accountRowId,{method:"POST"});
+            }else if(plat==="Snapchat"){
+              await wmAuthFetch(SNAP_DAILY_URL+"?mode=sync&days=31&accountId="+accountRowId,{method:"POST"});
+            }
+          }catch(e){}
+          // then rebuild the weekly report so the new numbers appear without anyone regenerating by hand
+          const dt=new Date(Date.now()+2*3600000-86400000);while(dt.getUTCDay()!==3)dt.setUTCDate(dt.getUTCDate()-1);
+          await wmAuthFetch(WR_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"generate",week_end:dt.toISOString().slice(0,10)})});
         }catch(e){} }
       }}
       onSyncNow={async(accountId)=>{
