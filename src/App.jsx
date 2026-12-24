@@ -109,6 +109,11 @@ const wmToday=()=>{const n=new Date();return new Date(n.getTime()-n.getTimezoneO
 const wmOff=(ymd)=>{const w=new Date(ymd+"T00:00:00Z").getUTCDay();return w===5||w===6;};
 const wmWorkdays=(from)=>{let a=new Date((from>WM_LATE_CUT?from:WM_LATE_CUT)+"T00:00:00Z"),b=new Date(wmToday()+"T00:00:00Z"),n=0;while(a<b){a=new Date(a.getTime()+86400000);if(!wmOff(a.toISOString().slice(0,10)))n++;}return n;};
 const wmFuLateDays=(lastDate)=>wmWorkdays(lastDate?(wmYMD(lastDate)||WM_LATE_CUT):WM_LATE_CUT);
+// Follow-up edit window: a week's follow-ups stay editable until the end of the day after that week ends
+// (the day the weekly report for it is built). Week ends on Wednesday, same as weekly_reports.week_end.
+const wmWeekEnd=(ds)=>{const d=new Date(ds+"T12:00:00");const add=(3-d.getDay()+7)%7;d.setDate(d.getDate()+add);return d.toISOString().slice(0,10);};
+const wmFuOpen=(ds)=>{try{const d=new Date(wmWeekEnd(ds)+"T00:00:00");d.setDate(d.getDate()+1);d.setHours(23,59,59,999);return Date.now()<=d.getTime();}catch(e){return false;}};
+const wmFuOldestOpen=()=>{let oldest=todayStr();for(let i=1;i<21;i++){const d=new Date();d.setDate(d.getDate()-i);const ds=d.toISOString().slice(0,10);if(!wmFuOpen(ds))break;oldest=ds;}return oldest;};
 const wmDeadLate=(dd)=>{const y=wmYMD(dd);if(!y||y<WM_LATE_CUT)return false;let a=new Date(y+"T00:00:00Z");while(wmOff(a.toISOString().slice(0,10)))a=new Date(a.getTime()+86400000);const t=wmToday();return !wmOff(t)&&a.toISOString().slice(0,10)<=t;};
 const wmTaskLate=(t)=>t.status!=="done"&&wmDeadLate(t.due);
 const dl=(e)=>Math.ceil((new Date(e)-new Date())/86400000);
@@ -2119,7 +2124,7 @@ function FollowUp({clients,users,followups,setFollowups,addNotif,currentUser}){
 }
 function wmCompressImg(file){return new Promise((res,rej)=>{const url=URL.createObjectURL(file);const im=new Image();im.onload=()=>{const M=1100;let w=im.naturalWidth,h=im.naturalHeight;const k=Math.min(1,M/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",0.72));};im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error("img"));};im.src=url;});}
 function ClientFU({client,users,followups,setFollowups,addNotif,currentUser,onBack}){
-  const [addOpen,setAddOpen]=useState(false);const [text,setText]=useState("");const [images,setImages]=useState([]);const [err,setErr]=useState("");const fileRef=useRef();
+  const [addOpen,setAddOpen]=useState(false);const [text,setText]=useState("");const [images,setImages]=useState([]);const [err,setErr]=useState("");const [addDate,setAddDate]=useState(todayStr());const fileRef=useRef();
   const mb=users.find(u=>u.id===client.mb);const sm=users.find(u=>u.id===client.sm);const am=users.find(u=>u.id===client.am);
   const now=new Date();const year=now.getFullYear(),month=now.getMonth();const daysInMonth=new Date(year,month+1,0).getDate();
   const days=Array.from({length:daysInMonth},(_,i)=>{const d=new Date(year,month,i+1);const ds=d.toISOString().split("T")[0];const fus=followups.filter(f=>f.clientId===client.id&&f.date===ds);return{day:i+1,date:ds,fus};});
@@ -2139,17 +2144,18 @@ function ClientFU({client,users,followups,setFollowups,addNotif,currentUser,onBa
     try{const r=await window.__SB.from("follow_ups").update({text:ed.text.trim(),images:imgs}).eq("id",ed.id).select("id");
       if(r.error||!r.data||!r.data.length){setEdErr("تعذر حفظ التعديل (قد لا تملك صلاحية تعديله)");setEdBusy(false);return;}
     }catch(e){setEdErr("تعذر حفظ التعديل");setEdBusy(false);return;}
-    setFollowups(p=>p.map(f=>f.id===ed.id?{...f,text:ed.text.trim(),images:ed.images}:f));setEd(null);setEdErr("");setEdBusy(false);
+    setFollowups(p=>p.map(f=>f.id===ed.id?{...f,text:ed.text.trim(),images:ed.images}:f));setEd(null);setEdErr("");setEdBusy(false);wmRebuildWeek(ed.date||todayStr());
   };
   useEffect(()=>{if(!addOpen)return;const h=(e)=>{const it=Array.from(e.clipboardData?.items||[]).filter(i=>i.kind==="file"&&i.type.startsWith("image/")).map(i=>i.getAsFile());if(it.length){e.preventDefault();addImgFiles(it);}};document.addEventListener("paste",h);return()=>document.removeEventListener("paste",h);},[addOpen]);
   const submit=()=>{
     if(!text.trim()&&images.length===0){setErr("أكتب ملاحظة أو أضف صورة");return;}
-    const nf={id:Date.now(),clientId:client.id,userId:currentUser.id,date:todayStr(),text:text.trim(),images,createdAt:new Date().toISOString()};
+    const nf={id:Date.now(),clientId:client.id,userId:currentUser.id,date:addDate,text:text.trim(),images,createdAt:new Date().toISOString()};
     setFollowups(p=>[...p,nf]);
     const poster=users.find(u=>u.id===currentUser.id);
     addNotif({type:"followup",title:"فولو أب جديد",body:`${poster?.name} أضاف فولو أب لـ ${client.name}${images.length>0?" مع صور":""}`,userId:am?.id||1});
     if(images.length>0)addNotif({type:"image",title:"📸 صورة جديدة",body:`${poster?.name} أضاف صورة — ${client.name}`,userId:1});
-    setText("");setImages([]);setErr("");setAddOpen(false);
+    setText("");setImages([]);setErr("");setAddOpen(false);setAddDate(todayStr());
+    wmRebuildWeek(nf.date);
   };
   return(
     <div>
@@ -2163,8 +2169,9 @@ function ClientFU({client,users,followups,setFollowups,addNotif,currentUser,onBa
           <Btn onClick={()=>setAddOpen(true)}>+ إضافة فولو أب</Btn>
         </div>
       </div>
-      <Mdl open={addOpen} onClose={()=>{setAddOpen(false);setText("");setImages([]);setErr("")}} title={`📌 فولو أب — ${client.name}`} width={500}>
-        <div style={{marginBottom:12,padding:"8px 12px",background:"rgba(255,255,255,0.03)",borderRadius:10,display:"flex",alignItems:"center",gap:8}}><Av text={currentUser.avatar} img={currentUser.avatarUrl} color={RC[currentUser.role]} size={28}/><div><div style={{color:C.text,fontSize:12,fontWeight:600}}>{currentUser.name}</div><div style={{color:C.textM,fontSize:10}}>{todayStr()}</div></div></div>
+      <Mdl open={addOpen} onClose={()=>{setAddOpen(false);setText("");setImages([]);setErr("");setAddDate(todayStr())}} title={`📌 فولو أب — ${client.name}`} width={500}>
+        <div style={{marginBottom:12,padding:"8px 12px",background:"rgba(255,255,255,0.03)",borderRadius:10,display:"flex",alignItems:"center",gap:8}}><Av text={currentUser.avatar} img={currentUser.avatarUrl} color={RC[currentUser.role]} size={28}/><div><div style={{color:C.text,fontSize:12,fontWeight:600}}>{currentUser.name}</div><div style={{color:C.textM,fontSize:10}}>{addDate}</div></div></div>
+        <div style={{marginBottom:14}}><label style={{display:"block",fontSize:12,fontWeight:600,color:C.textS,marginBottom:6}}>تاريخ المتابعة</label><input type="date" value={addDate} min={wmFuOldestOpen()} max={todayStr()} onChange={e=>setAddDate(e.target.value)} style={{width:"100%",padding:"10px 12px",background:"rgba(255,255,255,0.04)",border:`1px solid ${C.border}`,borderRadius:10,color:C.text,fontSize:13,outline:"none",fontFamily:"Cairo",boxSizing:"border-box"}}/><div style={{color:C.textM,fontSize:10,marginTop:5}}>ينفع تسجّل متابعة ليوم فات في الأسبوع اللي لسه مفتوح</div></div>
         <div style={{marginBottom:14}}><label style={{display:"block",fontSize:12,fontWeight:600,color:C.textS,marginBottom:6}}>الملاحظة</label><textarea value={text} onChange={e=>setText(e.target.value)} placeholder="اكتب تحديث اليوم..." style={{width:"100%",padding:"12px 14px",background:"rgba(255,255,255,0.04)",border:`1px solid ${C.border}`,borderRadius:10,color:C.text,fontSize:13,outline:"none",fontFamily:"Cairo",boxSizing:"border-box",resize:"vertical",minHeight:90,direction:"rtl"}}/></div>
         <div style={{marginBottom:14}}><label style={{display:"block",fontSize:12,fontWeight:600,color:C.textS,marginBottom:6}}>صور (اختياري)</label>
           <div onClick={()=>fileRef.current?.click()} style={{border:`2px dashed ${C.border}`,borderRadius:12,padding:"16px",textAlign:"center",cursor:"pointer"}}><div style={{fontSize:20,marginBottom:4}}>📎</div><div style={{color:C.textS,fontSize:12}}>اضغط لإضافة صور أو الصق صورة (Ctrl+V)</div></div>
@@ -2172,7 +2179,7 @@ function ClientFU({client,users,followups,setFollowups,addNotif,currentUser,onBa
           {images.length>0&&<div style={{display:"flex",flexWrap:"wrap",gap:8,marginTop:10}}>{images.map((img,i)=><div key={i} style={{position:"relative"}}><img src={img.data} style={{width:70,height:70,objectFit:"cover",borderRadius:8,border:`1px solid ${C.border}`}} alt=""/><button onClick={()=>setImages(p=>p.filter((_,j)=>j!==i))} style={{position:"absolute",top:-5,right:-5,background:C.red,border:"none",borderRadius:"50%",width:16,height:16,color:"white",fontSize:9,cursor:"pointer"}}>✕</button></div>)}</div>}
         </div>
         {err&&<div style={{background:"rgba(248,113,113,0.08)",border:"1px solid rgba(248,113,113,0.25)",borderRadius:10,padding:"10px 14px",marginBottom:14,color:"#FCA5A5",fontSize:12}}>⚠️ {err}</div>}
-        <div style={{display:"flex",gap:10}}><Btn onClick={submit} style={{flex:1,padding:13}}>✓ حفظ</Btn><button onClick={()=>{setAddOpen(false);setText("");setImages([]);setErr("")}} style={{padding:"12px 20px",background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,borderRadius:12,color:C.textS,fontSize:14,fontFamily:"Cairo",cursor:"pointer"}}>إلغاء</button></div>
+        <div style={{display:"flex",gap:10}}><Btn onClick={submit} style={{flex:1,padding:13}}>✓ حفظ</Btn><button onClick={()=>{setAddOpen(false);setText("");setImages([]);setErr("");setAddDate(todayStr())}} style={{padding:"12px 20px",background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,borderRadius:12,color:C.textS,fontSize:14,fontFamily:"Cairo",cursor:"pointer"}}>إلغاء</button></div>
       </Mdl>
       <div className="wm-page" style={{padding:"0 32px"}}>
         <div className="wm-split-200" style={{display:"grid",gridTemplateColumns:"200px 1fr",gap:20}}>
@@ -2204,7 +2211,7 @@ function ClientFU({client,users,followups,setFollowups,addNotif,currentUser,onBa
                   </div>
                   {edErr&&<div style={{color:"#FCA5A5",fontSize:12,marginTop:8}}>⚠️ {edErr}</div>}
                   <div style={{display:"flex",gap:8,marginTop:10}}><Btn onClick={edSave} style={{padding:"8px 18px"}}>{edBusy?"...":"✓ حفظ التعديل"}</Btn><button onClick={()=>{setEd(null);setEdErr("");}} style={{padding:"8px 16px",background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,borderRadius:10,color:C.textS,fontSize:12,fontFamily:"Cairo",cursor:"pointer"}}>إلغاء</button></div>
-                </div>):(canEdit(fu)&&<div style={{marginTop:8}}><button onClick={()=>{setEd({id:fu.id,text:fu.text||"",images:(fu.images||[]).slice()});setEdErr("");}} style={{padding:"4px 12px",background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,borderRadius:8,color:C.textS,fontSize:11,fontFamily:"Cairo",cursor:"pointer"}}>✏️ تعديل</button></div>)}
+                </div>):(canEdit(fu)&&(wmFuOpen(fu.date)?<div style={{marginTop:8}}><button onClick={()=>{setEd({id:fu.id,date:fu.date,text:fu.text||"",images:(fu.images||[]).slice()});setEdErr("");}} style={{padding:"4px 12px",background:"rgba(255,255,255,0.05)",border:`1px solid ${C.border}`,borderRadius:8,color:C.textS,fontSize:11,fontFamily:"Cairo",cursor:"pointer"}}>✏️ تعديل</button></div>:<div style={{marginTop:8,color:C.textM,fontSize:11}}>🔒 أسبوع مقفول — التعديل متاح لحد نهاية يوم بناء التقرير</div>))}
               </Card>);
             })}
           </div>
@@ -2833,6 +2840,8 @@ function MediaRenewalsCRM({users,currentUser}){
 // ═══ WEEKLY REPORTS (auto every Thursday 12:00 Cairo, Thu-Wed) ═══════════════
 const WR_API="https://jokdohhukkbrergfauwc.supabase.co/functions/v1/weekly-reports";
 const wrCall=async(body)=>{const r=await wmAuthFetch(WR_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||("http "+r.status));return j;};
+// Rebuild the weekly report that owns a follow-up date, so an edit or a retroactive entry lands without a manual rebuild.
+const wmRebuildWeek=async(ds)=>{try{const we=wmWeekEnd(ds);if(!we||we>=todayStr())return;await wrCall({action:"generate",week_end:we});}catch(e){}};
 const wrEsc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const wrN=(v,d=0)=>v===null||v===undefined||!isFinite(v)?"—":Number(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
 const wrNf=v=>{const n=+v||0;return wrN(n,n%1===0?0:1)};
