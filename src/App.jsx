@@ -5000,6 +5000,14 @@ export default function App(){
       onSyncNow={async(accountId)=>{
         setMetaSyncing(true);
         try{
+          // pick up accounts connected since the last run (Snapchat re-lists orgs/ad accounts), at most every 5 min
+          try{
+            const rk="w_acctRefreshAt";const last=Number(ls.get(rk)||0);
+            if(!accountId&&Date.now()-last>300000){
+              ls.set(rk,String(Date.now()));
+              await wmAuthFetch(SNAP_DAILY_URL+"?mode=refresh-accounts",{method:"POST"}).then(r=>r.json()).catch(()=>null);
+            }
+          }catch(e){}
           const url = new URL(CAMPAIGNS_SYNC_FUNCTION_URL);
           if(accountId) url.searchParams.set("accountId", accountId);
           const res = await wmAuthFetch(url.toString()).then(r=>r.json());
