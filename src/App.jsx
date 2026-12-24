@@ -3249,7 +3249,7 @@ function WeeklyReports({currentUser}){
               </div>
               <div style={{padding:"12px 14px"}}>
                 <div style={{color:C.textS,fontSize:11,marginBottom:8}}>👤 {[r.mb,r.sm,r.am].filter(Boolean).join(" · ")||"—"}</div>
-                {cs.length?Object.entries(cur).map(([c,list])=>{const t=wrTotals(list);return <div key={c} style={{display:"flex",gap:14,fontSize:12,color:C.text,marginBottom:4,flexWrap:"wrap"}}><span>💸 {wrN(t.spend,2)} {c}</span><span>🛒 {wrNf(t.purchases)}</span><span>💰 {wrN(t.revenue,2)}</span>{t.messages>0&&<span>💬 {wrNf(t.messages)}</span>}</div>;}):<div style={{color:C.textM,fontSize:12}}>{(r.data.accounts||[]).length?"لا أرقام حملات هذا الأسبوع":"مفيش حساب إعلاني مربوط"}</div>}
+                {cs.length?Object.entries(cur).map(([c,list])=>{const t=wrTotals(list);return <div key={c} style={{display:"flex",gap:14,fontSize:12,color:C.text,marginBottom:4,flexWrap:"wrap"}}><span>💸 {wrN(t.spend,2)} {c}</span>{t.purchases>0&&<span>🛒 {wrNf(t.purchases)}</span>}{t.revenue>0&&<span>💰 {wrN(t.revenue,2)}</span>}{t.messages>0&&<span>💬 {wrNf(t.messages)}</span>}</div>;}):<div style={{color:C.textM,fontSize:12}}>{(r.data.accounts||[]).length?"لا أرقام حملات هذا الأسبوع":"مفيش حساب إعلاني مربوط"}</div>}
                 <div style={{color:C.textS,fontSize:11,margin:"6px 0 10px"}}>📝 {(r.data.follow_ups||[]).length} متابعة · {(r.data.notes||[]).length} ملاحظة · {(r.data.tasks||[]).length} مهمة</div>
                 <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                   <button style={btn} onClick={()=>setView(r)}>👁 عرض</button>
