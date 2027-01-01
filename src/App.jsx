@@ -2841,7 +2841,7 @@ function MediaRenewalsCRM({users,currentUser}){
 const WR_API="https://jokdohhukkbrergfauwc.supabase.co/functions/v1/weekly-reports";
 const wrCall=async(body)=>{const r=await wmAuthFetch(WR_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||j.error||("http "+r.status));return j;};
 // Rebuild the weekly report that owns a follow-up date, so an edit or a retroactive entry lands without a manual rebuild.
-const wmRebuildWeek=async(ds)=>{try{const we=wmWeekEnd(ds);if(!we||we>=todayStr())return;await wrCall({action:"generate",week_end:we});}catch(e){}};
+const wmRebuildWeek=async(ds)=>{try{const we=wmWeekEnd(ds);if(!we||we>=wmToday())return;await wrCall({action:"generate",week_end:we});}catch(e){}};
 const wrEsc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const wrN=(v,d=0)=>v===null||v===undefined||!isFinite(v)?"—":Number(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
 const wrNf=v=>{const n=+v||0;return wrN(n,n%1===0?0:1)};
@@ -3211,7 +3211,7 @@ function WeeklyReports({currentUser}){
   const [loading,setLoading]=useState(true);const [err,setErr]=useState("");const [msg,setMsg]=useState("");const [q,setQ]=useState("");const [staff,setStaff]=useState("");const [view,setView]=useState(null);
   const flash=t=>{setMsg(t);setTimeout(()=>setMsg(""),3000);};
   const loadWeek=async(w)=>{setLoading(true);setErr("");try{const j=await wrCall({action:"list",week_end:w});setRows(j.rows||[]);setAdmin(j.admin);setWe(w);}catch(e){setErr(String(e.message||e));}setLoading(false);};
-  const init=async(pick)=>{try{const j=await wrCall({action:"weeks"});setWeeks(j.weeks||[]);setAdmin(j.admin);const w=pick||(j.weeks&&j.weeks[0]&&j.weeks[0].week_end);if(w)await loadWeek(w);else setLoading(false);}catch(e){setErr(String(e.message||e));setLoading(false);}};
+  const init=async(pick)=>{try{const j=await wrCall({action:"weeks"});setWeeks(j.weeks||[]);setAdmin(j.admin);const closedW=(j.weeks||[]).filter(x=>x.week_end<=wmToday());const w=pick||(closedW[0]&&closedW[0].week_end)||(j.weeks&&j.weeks[0]&&j.weeks[0].week_end);if(w)await loadWeek(w);else setLoading(false);}catch(e){setErr(String(e.message||e));setLoading(false);}};
   useEffect(()=>{init();},[]);
   const generate=async()=>{setMsg("...جاري التوليد");try{const j=await wrCall({action:"generate"});flash(`✅ اتولّد ${j.generated} تقرير`);await init(j.week_end);}catch(e){flash("❌ "+(e.message||e));}};
   const download=(r)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([wrBuildHTML(r)],{type:"text/html;charset=utf-8"}));a.download=`weekly-${r.client_name.replace(/[^\w\u0600-\u06FF]+/g,"_")}-${r.week_end}.html`;a.click();};
