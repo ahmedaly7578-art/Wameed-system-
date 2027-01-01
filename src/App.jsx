@@ -3213,7 +3213,7 @@ function WeeklyReports({currentUser}){
   const loadWeek=async(w)=>{setLoading(true);setErr("");try{const j=await wrCall({action:"list",week_end:w});setRows(j.rows||[]);setAdmin(j.admin);setWe(w);}catch(e){setErr(String(e.message||e));}setLoading(false);};
   const init=async(pick)=>{try{const j=await wrCall({action:"weeks"});setWeeks(j.weeks||[]);setAdmin(j.admin);const closedW=(j.weeks||[]).filter(x=>x.week_end<=wmToday());const w=pick||(closedW[0]&&closedW[0].week_end)||(j.weeks&&j.weeks[0]&&j.weeks[0].week_end);if(w)await loadWeek(w);else setLoading(false);}catch(e){setErr(String(e.message||e));setLoading(false);}};
   useEffect(()=>{init();},[]);
-  const generate=async()=>{setMsg("...جاري التوليد");try{const j=await wrCall({action:"generate"});flash(`✅ اتولّد ${j.generated} تقرير`);await init(j.week_end);}catch(e){flash("❌ "+(e.message||e));}};
+  const generate=async()=>{setMsg("...جاري التوليد");try{const j=await wrCall(we?{action:"generate",week_end:we}:{action:"generate"});flash(`✅ اتولّد ${j.generated} تقرير`);await init(j.week_end);}catch(e){flash("❌ "+(e.message||e));}};
   const download=(r)=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([wrBuildHTML(r)],{type:"text/html;charset=utf-8"}));a.download=`weekly-${r.client_name.replace(/[^\w\u0600-\u06FF]+/g,"_")}-${r.week_end}.html`;a.click();};
   const printPDF=async(r)=>{flash("...جاري تجهيز الـ PDF");try{await wrMakePDF(r);flash("✅ تم تنزيل الـ PDF");}catch(e){flash("❌ تعذر إنشاء الـ PDF: "+(e.message||e));}};
   const makePPT=async(r)=>{flash("...جاري تجهيز الـ PowerPoint");try{await wrMakePPTX(r);flash("✅ تم تنزيل الـ PowerPoint");}catch(e){flash("❌ تعذر إنشاء الـ PowerPoint: "+(e.message||e));}};
